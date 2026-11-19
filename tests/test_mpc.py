@@ -40,16 +40,16 @@ def fresh():
     return h
 
 
-def g(h, name):  return h.ip.g.get(name, 0.0)
+def g(h, name):  return h.ip.g.get(name.lower(), 0.0)   # EEL2's names ignore case
 def mem(h, addr): return h.ip.mem[int(addr)]
 
 
 def pad_set(h, p, field, value):
-    h.ip.mem[int(g(h, 'PAD') + p * g(h, 'P_ST') + g(h, field))] = float(value)
+    h.ip.mem[int(g(h, 'PAD') + p * g(h, 'PAD_STRIDE') + g(h, field))] = float(value)
 
 
 def pad_get(h, p, field):
-    return h.ip.mem[int(g(h, 'PAD') + p * g(h, 'P_ST') + g(h, field))]
+    return h.ip.mem[int(g(h, 'PAD') + p * g(h, 'PAD_STRIDE') + g(h, field))]
 
 
 def sl(h, n, v):
@@ -161,6 +161,16 @@ def main():
     check('slider numbers are contiguous from 1', [int(d[0]) for d in decl] == list(range(1, 49)))
     allsrc = src + ''.join(open(os.path.join(FXDIR, f)).read() for f in os.listdir(FXDIR) if f.endswith('.jsfx-inc'))
     check('no scientific notation (REAPER rejects it)', not re.search(r'\d\.?\d*[eE][-+]?\d', re.sub(r'//.*', '', allsrc)))
+    # EEL2 ignores case: two spellings of one name are one variable. P_ST (the
+    # pad stride) and p_st (the stutter switch) once were, and every pad was
+    # one empty pad in REAPER, though these tests passed.
+    from jsfx import case_clashes
+    sources = [open(JSFX).read()] + [open(os.path.join(FXDIR, f)).read() for f in sorted(os.listdir(FXDIR)) if f.endswith('.jsfx-inc')]
+    clashes = case_clashes(sources)
+    check('no two names differ only by case (EEL2 would make them one)', not clashes, clashes[:4])
+    planted = case_clashes(['function f(S) local(s) ( s = S; );', 'P_ST = 16;\np_st = slider37;',
+                            'function a() ( Q_LEN = 1; ); function b() ( q_len = 2; );'])
+    check('... and the check catches them', len(planted) == 3, planted)
     check('imported files only define functions in @init', all(
         not re.search(r'^[A-Za-z_]\w*\s*=', open(os.path.join(FXDIR, f)).read().split('@init', 1)[1], re.M)
         for f in os.listdir(FXDIR) if f.endswith('.jsfx-inc')))

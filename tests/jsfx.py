@@ -113,3 +113,63 @@ def static_check(plugin):
                 if node[0] != 'func':
                     check_calls('%s:@%s' % (src, sname), node, known)
     return problems
+
+
+def _strip(src):
+    """Code only: comments, strings and the header's declaration lines gone."""
+    src = re.sub(r'/\*.*?\*/', ' ', src, flags=re.S)
+    src = re.sub(r'//[^\n]*', ' ', src)
+    src = re.sub(r'"(?:\\.|[^"\\])*"', '""', src)
+    return '\n'.join(l for l in src.split('\n')
+                     if not re.match(r'\s*(slider\d+:|desc:|tags:|options:|import |in_pin:|out_pin:|@\w+)', l))
+
+
+_NAME = re.compile(r'(?<![\w.#$])[A-Za-z_]\w*')
+
+
+def case_clashes(sources):
+    """Names that differ only by case, where it matters. EEL2 ignores case, in
+    REAPER as here: `P_ST` and `p_st` are one variable, and a function whose
+    parameter is `S` and whose local is `s` has one variable for both. Looks
+    inside each function (its parameters, locals and everything it names) and
+    across every global, wherever it's named. Returns a list of (where, spellings)."""
+    found, outside = [], []
+    for src in sources:
+        code, i = _strip(src), 0
+        while True:
+            m = re.search(r'\bfunction\s+(\w+)', code[i:])
+            if not m:
+                outside.append(code[i:])
+                break
+            start = i + m.start()
+            outside.append(code[i:start])
+            # the body: the last bracket group of the header, matched to its close
+            j, depth, groups = i + m.end(), 0, 0
+            while j < len(code):
+                if code[j] == '(':
+                    if depth == 0: groups += 1; open_at = j
+                    depth += 1
+                elif code[j] == ')':
+                    depth -= 1
+                    if depth == 0:
+                        nxt = re.match(r'\s*(local|instance|global|globals)?\s*\(', code[j + 1:])
+                        if not nxt: break
+                j += 1
+            text = code[start:j + 1]
+            # Its own names (parameters and locals); the rest it names are globals.
+            head = text[:open_at - start] if groups else ''
+            own = {w.lower() for w in _NAME.findall(re.sub(r'^\s*function\s+\w+', '', head))
+                   if w not in ('local', 'instance', 'global', 'globals')}
+            outside.append(' '.join(w for w in _NAME.findall(text[open_at - start:]) if w.lower() not in own))
+            spellings = {}
+            for w in _NAME.findall(text):
+                spellings.setdefault(w.lower(), set()).add(w)
+            for k, v in spellings.items():
+                if len(v) > 1: found.append((m.group(1), sorted(v)))
+            i = j + 1
+    spellings = {}
+    for w in _NAME.findall(' '.join(outside)):
+        spellings.setdefault(w.lower(), set()).add(w)
+    for k, v in spellings.items():
+        if len(v) > 1: found.append(('globals', sorted(v)))
+    return found

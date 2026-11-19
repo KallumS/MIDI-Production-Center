@@ -33,7 +33,7 @@ function mpc_consts()
   // beats), set by "transfer to pads" or by dropping a slice on it, so
   // re-chopping never changes a pad by itself. PF_SLICE is only a label: the
   // slice it came from (-1 = whole phrase, NO_SLICE = empty).
-  MAX_PADS = 64; P_ST = 16;
+  MAX_PADS = 64; PAD_STRIDE = 16;
   PF_SLICE = 0; PF_NOTE = 1; PF_MODE = 2; PF_TRANS = 3; PF_TAPE = 4; PF_STRETCH = 5;
   PF_FIT = 6; PF_LEVEL = 7; PF_VSENS = 8; PF_REV = 9; PF_CHOKE = 10; PF_POLY = 11;
   PF_FX = 12; PF_CHAN = 13; PF_S = 14; PF_E = 15;
@@ -57,8 +57,8 @@ function mpc_consts()
   SLICE   = MARK_UI + MAX_MARK;
   CHOPS   = SLICE + MAX_SLICES * SL_ST;
   PAD     = CHOPS + MAX_SLICES + 8;
-  PADCLIP = PAD + MAX_PADS * P_ST;               // copy / paste buffer
-  VOICE   = PADCLIP + P_ST;
+  PADCLIP = PAD + MAX_PADS * PAD_STRIDE;               // copy / paste buffer
+  VOICE   = PADCLIP + PAD_STRIDE;
   VLIST   = VOICE + MAX_V * V_ST;
   QUEUE   = VLIST + MAX_V * VL_MAX * L_ST;
   QFREE   = QUEUE + MAX_Q * Q_ST;                // free-slot stack
@@ -179,8 +179,8 @@ function mpc_grid_beats(i) local(g)
 // ---------------------------------------------------------------------------
 function mpc_pad_default(p) local(a)
 (
-  a = PAD + p * P_ST;
-  memset(a, 0, P_ST);
+  a = PAD + p * PAD_STRIDE;
+  memset(a, 0, PAD_STRIDE);
   a[PF_SLICE] = NO_SLICE;          // empty until a transfer fills it
   a[PF_NOTE] = min(36 + p, 127);   // note 36 upwards, chromatic
   a[PF_MODE] = MODE_ONESHOT;
@@ -348,15 +348,15 @@ function mpc_chop_starts() local(n, i, j, s, str, maxs, thr, last, g, k, cnt, m)
 // held notes crossing S included when "Held notes" is on. Reversed, a note
 // [q, q+len] plays at L - (q + len), so its length survives. Returns the
 // count; rl_lo / rl_hi get the pitch range.
-function mpc_region_list(dst, maxn, S, E, rev) local(i, a, b, s, e, cs, ce, n, L)
+function mpc_region_list(dst, maxn, S, E, rev) local(i, a, b, ns, ne, cs, ce, n, L)
 (
   n = 0; rl_lo = 128; rl_hi = -1; L = E - S;
   i = mpc_src_find(S - src_maxlen - EPS);
   while (i < src_n && SRC[i * N_ST] < E - EPS && n < maxn) (
     a = SRC + i * N_ST;
-    s = a[0]; e = s + a[1];
-    s >= S - EPS || (p_tails && e > S + TAIL_MIN) ? (
-      cs = max(s, S); ce = min(e, E);
+    ns = a[0]; ne = ns + a[1];
+    ns >= S - EPS || (p_tails && ne > S + TAIL_MIN) ? (
+      cs = max(ns, S); ce = min(ne, E);
       ce < cs + MINLEN ? ce = cs + MINLEN;
       b = dst + n * L_ST;
       b[0] = rev ? max(L - (ce - S), 0) : cs - S;
@@ -374,13 +374,13 @@ function mpc_region_list(dst, maxn, S, E, rev) local(i, a, b, s, e, cs, ce, n, L
 // ---------------------------------------------------------------------------
 // Pad regions and "transfer to pads"
 // ---------------------------------------------------------------------------
-function mpc_pad_has(p) ( PAD[p * P_ST + PF_E] > PAD[p * P_ST + PF_S] + EPS; );
+function mpc_pad_has(p) ( PAD[p * PAD_STRIDE + PF_E] > PAD[p * PAD_STRIDE + PF_S] + EPS; );
 
 // Gives pad p the region of slice si (-1 = whole phrase, anything past the
 // chops = empty).
 function mpc_pad_set_slice(p, si) local(a)
 (
-  a = PAD + p * P_ST;
+  a = PAD + p * PAD_STRIDE;
   si = si | 0;
   si < 0 ? (
     a[PF_SLICE] = -1; a[PF_S] = 0; a[PF_E] = src_len;
@@ -429,7 +429,7 @@ function mpc_chop() local(n, i, sl)
   // projects saved by version 1 stored a slice number per pad, not a region
   pads_migrate ? (
     i = 0;
-    loop(MAX_PADS, mpc_pad_set_slice(i, PAD[i * P_ST + PF_SLICE]); i += 1; );
+    loop(MAX_PADS, mpc_pad_set_slice(i, PAD[i * PAD_STRIDE + PF_SLICE]); i += 1; );
     pads_migrate = 0;
     xfer_chop_rev = chop_rev;
   );
@@ -473,7 +473,7 @@ function mpc_serialize()
       ser_m = mpc_clamp(ser_m | 0, 0, MAX_MARK);
       ser_m > 0 ? file_mem(0, MARK_UI, ser_m);
       mark_ui_n = ser_m;
-      file_mem(0, PAD, MAX_PADS * P_ST);
+      file_mem(0, PAD, MAX_PADS * PAD_STRIDE);
       file_var(0, ui_pad); file_var(0, ui_tab); file_var(0, ui_fx);
       file_string(0, #src_name);
       ser_ver == 1 ? pads_migrate = 1;
@@ -493,7 +493,7 @@ function mpc_serialize()
     ser_n > 0 ? file_mem(0, SRC, ser_n * N_ST);
     file_var(0, ser_m);
     ser_m > 0 ? file_mem(0, MARK_UI, ser_m);
-    file_mem(0, PAD, MAX_PADS * P_ST);
+    file_mem(0, PAD, MAX_PADS * PAD_STRIDE);
     file_var(0, ui_pad); file_var(0, ui_tab); file_var(0, ui_fx);
     file_string(0, #src_name);
   );

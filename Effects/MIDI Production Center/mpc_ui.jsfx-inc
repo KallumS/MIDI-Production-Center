@@ -278,7 +278,7 @@ function mpc_build_ui() local(c, y, x0, cw, rh, pg)
 // ---------------------------------------------------------------------------
 // Control values
 // ---------------------------------------------------------------------------
-function u_ctl_get(c) ( c[C_TGT] == T_PAD ? PAD[ui_pad * P_ST + c[C_IDX]] : slider(c[C_IDX]); );
+function u_ctl_get(c) ( c[C_TGT] == T_PAD ? PAD[ui_pad * PAD_STRIDE + c[C_IDX]] : slider(c[C_IDX]); );
 
 function u_ctl_set(c, v, e) local(st)
 (
@@ -287,7 +287,7 @@ function u_ctl_set(c, v, e) local(st)
   v = mpc_clamp(v, c[C_MIN], c[C_MAX]);
   c[C_TGT] == T_PAD ? (
     // choosing a slice copies that slice's region onto the pad
-    c[C_IDX] == PF_SLICE ? mpc_pad_set_slice(ui_pad, v) : PAD[ui_pad * P_ST + c[C_IDX]] = v;
+    c[C_IDX] == PF_SLICE ? mpc_pad_set_slice(ui_pad, v) : PAD[ui_pad * PAD_STRIDE + c[C_IDX]] = v;
   ) : (
     slider(c[C_IDX]) = v;
     mpc_touch(c[C_IDX], e);
@@ -515,7 +515,7 @@ function u_pad_for_slice(si) local(k, p, r, S, E)
   r = -1; k = 0;
   while (k < MAX_PADS && r < 0) (
     p = (ui_bank * 16 + k) % MAX_PADS;
-    abs(PAD[p * P_ST + PF_S] - S) < EPS && abs(PAD[p * P_ST + PF_E] - E) < EPS ? r = p;
+    abs(PAD[p * PAD_STRIDE + PF_S] - S) < EPS && abs(PAD[p * PAD_STRIDE + PF_E] - E) < EPS ? r = p;
     k += 1;
   );
   r;
@@ -546,7 +546,7 @@ function u_draw_roll() local(lo, hi, i, a, x, y, w, rowh, S, E, bar, b, p, vv, p
     );
     // the selected pad's region
     mpc_pad_has(ui_pad) ? (
-      x = u_rx(PAD[ui_pad * P_ST + PF_S]); w = u_rx(PAD[ui_pad * P_ST + PF_E]) - x;
+      x = u_rx(PAD[ui_pad * PAD_STRIDE + PF_S]); w = u_rx(PAD[ui_pad * PAD_STRIDE + PF_E]) - x;
       u_cola(1, 1, 1, 0.10); u_rect(x, RY, w, RH);
       u_col(1, 1, 1); u_rect(x, RY + RH - 3, w, 3);
     );
@@ -637,9 +637,9 @@ function u_draw_pads() local(k, p, si, has, lit, hit, n, x)
   loop(16,
     p = ui_bank * 16 + k;
     u_pad_xy(k);
-    si = PAD[p * P_ST + PF_SLICE];
+    si = PAD[p * PAD_STRIDE + PF_SLICE];
     has = mpc_pad_has(p);
-    n = has ? mpc_count_in(PAD[p * P_ST + PF_S], PAD[p * P_ST + PF_E]) : 0;
+    n = has ? mpc_count_in(PAD[p * PAD_STRIDE + PF_S], PAD[p * PAD_STRIDE + PF_E]) : 0;
     lit = mpc_pad_active(p);
     hit = (mpc_now - PADHIT[p]) / max(srate, 1) < 0.12 && PADHIT[p] > 0;
     lit || hit ? u_slice_col(si, 0.65, hit ? 1 : 0.85, 1) : u_col(0.20, 0.20, 0.22);
@@ -654,7 +654,7 @@ function u_draw_pads() local(k, p, si, has, lit, hit, n, x)
     !has ? strcpy(#u_hdr, "—") : si < 0 ? strcpy(#u_hdr, "All") : sprintf(#u_hdr, "S%d", si + 1);
     u_text(u_padx, u_pady + 22, PW, 34, #u_hdr, 1 | 4);
     gfx_setfont(4);
-    u_note_name(#u_hdr, PAD[p * P_ST + PF_NOTE]);
+    u_note_name(#u_hdr, PAD[p * PAD_STRIDE + PF_NOTE]);
     u_text(u_padx + 6, u_pady + PH - 16, PW - 12, 12, #u_hdr, 0);
     has ? ( sprintf(#u_hdr, "%d notes", n); u_text(u_padx + 6, u_pady + PH - 16, PW - 12, 12, #u_hdr, 2); );
     k += 1;
@@ -679,11 +679,11 @@ function u_draw_tabs() local(i, x)
   u_col(0.14, 0.14, 0.16); u_rect(TX, TY + 26, TW, UI_H - TY - 34);
 );
 
-function u_draw_minilist(x, y, w, h) local(a, S, E, L, rev, i, i1, lo, hi, rowh, n, s, e, cs, ce)
+function u_draw_minilist(x, y, w, h) local(a, S, E, L, rev, i, i1, lo, hi, rowh, n, ns, ne, cs, ce)
 (
   u_col(0.09, 0.09, 0.10); u_rect(x, y, w, h);
   mpc_pad_has(ui_pad) ? (
-    a = PAD + ui_pad * P_ST;
+    a = PAD + ui_pad * PAD_STRIDE;
     S = a[PF_S]; E = a[PF_E]; L = max(E - S, EPS); rev = a[PF_REV];
     i1 = mpc_src_find(E - EPS);
     lo = 127; hi = 0; i = mpc_src_find(S - EPS);
@@ -694,9 +694,9 @@ function u_draw_minilist(x, y, w, h) local(a, S, E, L, rev, i, i1, lo, hi, rowh,
     i = mpc_src_find(S - EPS);
     u_slice_col(a[PF_SLICE], 0.55, 0.95, 1);
     loop(i1 - i,
-      s = SRC[i * N_ST]; e = s + SRC[i * N_ST + 1];
-      cs = s - S; ce = min(e, E) - S;
-      rev ? ( cs = L - ce; ce = L - (s - S); );
+      ns = SRC[i * N_ST]; ne = ns + SRC[i * N_ST + 1];
+      cs = ns - S; ce = min(ne, E) - S;
+      rev ? ( cs = L - ce; ce = L - (ns - S); );
       u_rect(x + cs / L * w, y + (hi - SRC[i * N_ST + 2]) * rowh + (h - (hi - lo + 1) * rowh) / 2,
              max((ce - cs) / L * w, 2), max(rowh - 1, 2));
       i += 1;
@@ -711,7 +711,7 @@ function u_draw_padpage() local(a, si)
   u_pad_name(#u_hdr, ui_pad);
   u_text(424, 298, 80, 28, #u_hdr, 4);
   gfx_setfont(1); u_col(0.62, 0.63, 0.67);
-  a = PAD + ui_pad * P_ST; si = a[PF_SLICE];
+  a = PAD + ui_pad * PAD_STRIDE; si = a[PF_SLICE];
   mpc_pad_has(ui_pad) ? (
     sprintf(#u_hdr, "%s · beats %.2f–%.2f · %d notes",
       si < 0 ? "Whole phrase" : sprintf(#u_t2, "Slice %d", si + 1),
@@ -809,7 +809,7 @@ function u_action(id) local(i, n)
   ) : id == A_RESETALL ? (
     mpc_pads_default(); u_changed(); u_msg("All 64 pads reset");
   ) : id == A_MAPCHROM ? (
-    i = 0; loop(MAX_PADS, PAD[i * P_ST + PF_NOTE] = min(36 + i, 127); i += 1; );
+    i = 0; loop(MAX_PADS, PAD[i * PAD_STRIDE + PF_NOTE] = min(36 + i, 127); i += 1; );
     u_changed(); u_msg("Pad notes reset to start at note 36");
   ) : id == A_DEMO ? (
     ui_req_demo = 1; u_changed();
@@ -1002,8 +1002,8 @@ function u_rclick() local(p, i, r)
   (p = u_pad_at()) >= 0 ? (
     u_select_pad(p);
     r = gfx_showmenu("Copy Pad Settings|Paste Pad Settings|Reset Pad||Play Whole Phrase|Mute (No Slice)");
-    r == 1 ? memcpy(PADCLIP, PAD + p * P_ST, P_ST);
-    r == 2 ? ( i = PAD[p * P_ST + PF_NOTE]; memcpy(PAD + p * P_ST, PADCLIP, P_ST); PAD[p * P_ST + PF_NOTE] = i; u_changed(); );
+    r == 1 ? memcpy(PADCLIP, PAD + p * PAD_STRIDE, PAD_STRIDE);
+    r == 2 ? ( i = PAD[p * PAD_STRIDE + PF_NOTE]; memcpy(PAD + p * PAD_STRIDE, PADCLIP, PAD_STRIDE); PAD[p * PAD_STRIDE + PF_NOTE] = i; u_changed(); );
     r == 3 ? ( mpc_pad_default(p); u_changed(); );
     r == 4 ? ( mpc_pad_set_slice(p, -1); u_changed(); );
     r == 5 ? ( mpc_pad_set_slice(p, NO_SLICE); u_changed(); );

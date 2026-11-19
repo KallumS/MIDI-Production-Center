@@ -77,7 +77,9 @@ def tokenize(src):
             toks.append(Tok('num', float(m.group(0)), line)); i += m.end(); continue
         m = re.match(r'[A-Za-z_][A-Za-z0-9_.]*', src[i:])
         if m:
-            w = m.group(0)
+            # EEL2's names ignore case, in REAPER as everywhere: P_ST and p_st are
+            # one variable. Folded here so the tests run the code as REAPER does.
+            w = m.group(0).lower()
             toks.append(Tok('kw' if w in KEYWORDS else 'id', w, line)); i += m.end(); continue
         for op in OPS:
             if src.startswith(op, i):
