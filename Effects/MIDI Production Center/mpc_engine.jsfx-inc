@@ -233,7 +233,7 @@ function mpc_fx(t, p, vel, ch, len_s, v) local(x, vv, c, dt, mix, dry, wet, wv, 
 // One play-list entry of voice v, sounding at absolute time t.
 function mpc_emit(v, t, e, rate) local(vv, a, p, vel, len, ch, sens, rep)
 (
-  vv = VOICE + v * V_ST; a = PAD + vv[V_PAD] * P_ST;
+  vv = VOICE + v * V_ST; a = PAD + vv[V_PAD] * PAD_STRIDE;
   p = e[2] + a[PF_TRANS];
   sens = a[PF_VSENS] / 100;
   vel = e[3] * a[PF_LEVEL] / 100 * p_master / 100 * (1 - sens + sens * vv[V_VEL] / 127);
@@ -361,7 +361,7 @@ function mpc_stut_step(v, t, remain, rate) local(vv, lst, n, ss, se, sp, dte, ad
 // Source beats per sample for voice v.
 function mpc_voice_rate(v) local(vv, a, bps, fit)
 (
-  vv = VOICE + v * V_ST; a = PAD + vv[V_PAD] * P_ST;
+  vv = VOICE + v * V_ST; a = PAD + vv[V_PAD] * PAD_STRIDE;
   fit = FITV[mpc_clamp(a[PF_FIT] | 0, 0, 7)];
   fit > 0 ? (
     bps = tempo / 60 * max(vv[V_L], EPS) / fit;          // squeeze the slice into `fit` beats
@@ -439,7 +439,7 @@ function mpc_voice_alloc(t) local(i, best, age)
 // pad does nothing but is reported (diag_empty) so the panel can say why.
 function mpc_trigger(p, vel, t, note) local(a, i, vv, op, v, lst, n, rev, S, E, L, k, q, warp)
 (
-  a = PAD + p * P_ST;
+  a = PAD + p * PAD_STRIDE;
   S = a[PF_S]; E = a[PF_E];
   E - S <= EPS ? (
     diag_empty = p + 1; diag_empty_n += 1;
@@ -453,7 +453,7 @@ function mpc_trigger(p, vel, t, note) local(a, i, vv, op, v, lst, n, rev, S, E, 
         vv = VOICE + i * V_ST;
         vv[V_ON] ? (
           op = vv[V_PAD];
-          (op == p && !a[PF_POLY]) || (a[PF_CHOKE] > 0 && PAD[op * P_ST + PF_CHOKE] == a[PF_CHOKE]) ?
+          (op == p && !a[PF_POLY]) || (a[PF_CHOKE] > 0 && PAD[op * PAD_STRIDE + PF_CHOKE] == a[PF_CHOKE]) ?
             mpc_voice_cut(i, t);
         );
         i += 1;
@@ -497,7 +497,7 @@ function mpc_release(note, t) local(i, vv, m)
     vv = VOICE + i * V_ST;
     vv[V_ON] && vv[V_HELD] && vv[V_NOTE] == note ? (
       vv[V_HELD] = 0;
-      m = PAD[vv[V_PAD] * P_ST + PF_MODE];
+      m = PAD[vv[V_PAD] * PAD_STRIDE + PF_MODE];
       m == MODE_GATE || m == MODE_LOOP ? mpc_voice_cut(i, t);
     );
     i += 1;
@@ -508,7 +508,7 @@ function mpc_note_on(note, vel, t) local(p, hit)
 (
   hit = 0; p = 0;
   loop(MAX_PADS,
-    PAD[p * P_ST + PF_NOTE] == note ? ( mpc_trigger(p, vel, t, note); hit += 1; );
+    PAD[p * PAD_STRIDE + PF_NOTE] == note ? ( mpc_trigger(p, vel, t, note); hit += 1; );
     p += 1;
   );
   hit;
@@ -517,7 +517,7 @@ function mpc_note_on(note, vel, t) local(p, hit)
 function mpc_note_off(note, t) local(p, hit)
 (
   hit = 0; p = 0;
-  loop(MAX_PADS, PAD[p * P_ST + PF_NOTE] == note ? hit += 1; p += 1; );
+  loop(MAX_PADS, PAD[p * PAD_STRIDE + PF_NOTE] == note ? hit += 1; p += 1; );
   hit ? mpc_release(note, t);
   hit;
 );
@@ -705,7 +705,7 @@ function mpc_block() local(playing, ofs, m1, m2, m3, st, ch, t, beat, hit, i, wa
         cap_rec ? mpc_cap_note(beat, 1, m2, m3, ch);
         mpc_q_push(t, QT_RAW, m1, m2, m3, 0, 0);
       ) : ui_learn > 0 ? (
-        PAD[(ui_learn - 1) * P_ST + PF_NOTE] = m2; ui_learn = 0;
+        PAD[(ui_learn - 1) * PAD_STRIDE + PF_NOTE] = m2; ui_learn = 0;
       ) : p_st_note > 0 && m2 == p_st_note - 1 ? (
         st_note_held = 1;
       ) : (

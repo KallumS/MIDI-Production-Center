@@ -56,9 +56,11 @@ compile time and the interpreter otherwise wouldn't.
 
 ## Current status
 
-Early version (2026-09-24). Both suites pass (137 plug-in checks, 22 loader
-checks). **First REAPER try: the owner couldn't get it to play anything; cause
-unknown.** AUDIO / IN / OUT status lights and "empty pad" messages were added
+Early version (2026-09-24). Both suites pass (139 plug-in checks, 22 loader
+checks). **First REAPER try: the owner couldn't get it to play anything.** The
+likely cause was found on 2026-11-19: the pad stride and the stutter switch
+were one variable (EEL2 ignores case), so every pad was empty (ADR 0010).
+Not yet tried in REAPER since. AUDIO / IN / OUT status lights and "empty pad" messages were added
 to pin it down - ask which lights come on before guessing. See
 `docs/sessions/2026-09-24.md`.
 
@@ -73,6 +75,11 @@ the gmem loader scripts ([ADR 0002](docs/adr/0002-phrase-loading.md)).
 
 (Several were learned the hard way in the owner's earlier Midular project.)
 
+- **Names ignore case.** `P_ST` and `p_st` are one variable, and so are a
+  parameter `S` and a local `s`. That made every pad one empty pad until
+  2026-11-19 ([ADR 0010](docs/adr/0010-eel2-names-ignore-case.md)). The test
+  interpreter folds case as REAPER does, and a check fails on two spellings
+  of one name.
 - **No recursion, no forward references.** A function may only call functions
   declared before it. Import order is core → engine → ui, and within a file
   helpers come first. `mpc_touch()` is at the top of the UI file for this
@@ -193,8 +200,8 @@ The structure tests fail if 3 or 4 disagree with 1.
 
 ## Adding a pad setting
 
-The pad record is **full** (`P_ST` = 16, all used). A new field means growing
-`P_ST`, which changes the saved layout: bump the `@serialize` version (now 2)
+The pad record is **full** (`PAD_STRIDE` = 16, all used; it was `P_ST`, see
+ADR 0010). A new field means growing `PAD_STRIDE`, which changes the saved layout: bump the `@serialize` version (now 2)
 and read older versions with the old stride. Then add the `PF_*` field in
 `mpc_consts()`, its default in `mpc_pad_default()`, a `T_PAD` control, and use
 it in the engine.

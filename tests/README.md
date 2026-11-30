@@ -22,6 +22,8 @@ memory into the plug-in, as an end-to-end check.
   arguments. The interpreter would happily run both, so `jsfx.static_check()`
   looks for them (and the suite checks that the checker catches them).
 - Scientific notation (`1e-6`) is rejected by the lexer, as in REAPER.
+- **Names ignore case**, as in REAPER: the lexer folds them, and
+  `jsfx.case_clashes()` fails on two spellings of one name (ADR 0010).
 - Imported files may only define functions in `@init`.
 - Every slider is hidden (`-` prefix) and has a matching panel control with the
   same default and range; no two controls overlap.
