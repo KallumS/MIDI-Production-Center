@@ -32,6 +32,13 @@
         <source file="mpc_engine.jsfx-inc">https://raw.githubusercontent.com/KallumS/MIDI-Production-Center/29dfb37c08b2e20504914a026482a3b152302126/Effects/MIDI%20Production%20Center/mpc_engine.jsfx-inc</source>
         <source file="mpc_ui.jsfx-inc">https://raw.githubusercontent.com/KallumS/MIDI-Production-Center/29dfb37c08b2e20504914a026482a3b152302126/Effects/MIDI%20Production%20Center/mpc_ui.jsfx-inc</source>
       </version>
+      <version name="1.1" author="kallums" time="2026-12-22T19:47:49Z">
+        <changelog><![CDATA[Themes: Options → Theme shows the window in any of Kalibre's eleven colour themes. What a click changes now fades (Fades in the same menu turns them off). There was no menu for the window, so there's a small Options button at the top.]]></changelog>
+        <source main="main">https://raw.githubusercontent.com/KallumS/MIDI-Production-Center/c5c25ef08072b7ffbbb318b6dc89ce796274837e/Effects/MIDI%20Production%20Center/MIDI_Production_Center.jsfx</source>
+        <source file="mpc_core.jsfx-inc">https://raw.githubusercontent.com/KallumS/MIDI-Production-Center/c5c25ef08072b7ffbbb318b6dc89ce796274837e/Effects/MIDI%20Production%20Center/mpc_core.jsfx-inc</source>
+        <source file="mpc_engine.jsfx-inc">https://raw.githubusercontent.com/KallumS/MIDI-Production-Center/c5c25ef08072b7ffbbb318b6dc89ce796274837e/Effects/MIDI%20Production%20Center/mpc_engine.jsfx-inc</source>
+        <source file="mpc_ui.jsfx-inc">https://raw.githubusercontent.com/KallumS/MIDI-Production-Center/c5c25ef08072b7ffbbb318b6dc89ce796274837e/Effects/MIDI%20Production%20Center/mpc_ui.jsfx-inc</source>
+      </version>
       <metadata>
         <description><![CDATA[{\pard MIDI Production Center\par
 An MPC-style 16-pad sampler for REAPER, except the samples are MIDI. Load a MIDI phrase, chop it into slices, put the slices on pads and play them.\par
