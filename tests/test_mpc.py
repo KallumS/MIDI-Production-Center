@@ -155,12 +155,12 @@ def main():
     check('compiles, and every call is to an earlier function', not h.problems, h.problems[:5])
     src = open(JSFX).read()
     decl = re.findall(r'^slider(\d+):([-0-9.]+)<([-0-9.]+),([-0-9.]+),([-0-9.]+)[^>]*>(.)', src, re.M)
-    check('48 sliders declared', len(decl) == 48, len(decl))
+    check('50 sliders declared', len(decl) == 50, len(decl))
     check('every slider is hidden ("-") so the panel is not pushed down',
           all(d[5] == '-' for d in decl))
-    check('slider numbers are contiguous from 1', [int(d[0]) for d in decl] == list(range(1, 49)))
+    check('slider numbers are contiguous from 1', [int(d[0]) for d in decl] == list(range(1, 51)))
     allsrc = src + ''.join(open(os.path.join(FXDIR, f)).read() for f in os.listdir(FXDIR) if f.endswith('.jsfx-inc'))
-    check('no scientific notation (REAPER rejects it)', not re.search(r'\d\.?\d*[eE][-+]?\d', re.sub(r'//.*', '', allsrc)))
+    check('no scientific notation (REAPER rejects it)', not re.search(r'(?<![\w.])\d+\.?\d*[eE][-+]?\d', re.sub(r'//.*', '', allsrc)))
     # EEL2 ignores case: two spellings of one name are one variable. P_ST (the
     # pad stride) and p_st (the stutter switch) once were, and every pad was
     # one empty pad in REAPER, though these tests passed.

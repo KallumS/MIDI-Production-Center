@@ -17,6 +17,7 @@ status.
 | [0008](0008-pads-own-regions-transfer.md) | Pads hold their own regions; "transfer to pads" | Accepted |
 | [0009](0009-window-text-follows-apples-writing-guidelines.md) | The window's text follows Apple's writing guidelines | Accepted |
 | [0010](0010-eel2-names-ignore-case.md) | EEL2's names ignore case: the tests fold them, and no two may differ only by case | Accepted |
+| [0011](0011-the-window-in-eleven-themes.md) | The window in eleven themes, and what changes fades | Accepted |
 
 ## Template
 

@@ -146,6 +146,13 @@ Good to know:
   pass straight to the instrument), output channel, master level, and buttons
   to reset pads or reload the demo.
 
+- **Options → Theme**: the window in any of Kalibre's eleven colour themes:
+  Midnight Yellow (as it always was), Violet Lime, Crimson Night, Obsidian,
+  Porcelain (the light one), Cobalt Flare, Emerald Glow, Ember Gold,
+  Frostbite, Copper Tide and Plum Gold.
+- What a click changes in the window passes from how it was to how it is,
+  instead of jumping. **Fades** in the same menu turns them off.
+
 Knobs: drag up/down, hold **Command** (Ctrl on Windows) for fine moves, **double-click** to
 reset, or use the mouse wheel. Every setting can be automated in REAPER (they
 are listed under the FX window's **Param** button).
