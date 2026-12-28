@@ -207,7 +207,7 @@ when you play a note.
 ## Status
 
 This is an early version. It is tested outside REAPER with an EEL2
-interpreter (see `tests/`), which checks the notes it produces - 137 checks on
+interpreter (see `tests/`), which checks the notes it produces - 139 checks on
 the plug-in and 22 on the loader scripts. The first try inside REAPER didn't
 produce sound, and the cause isn't known yet; the status lights were added to
 find it. If something doesn't work, the most useful things to report are:
