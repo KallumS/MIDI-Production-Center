@@ -15,6 +15,9 @@ Both print a per-check report and exit non-zero on failure. `test_mpc.py` also
 runs the loader script (if Lua is installed) and feeds what it writes to shared
 memory into the plug-in, as an end-to-end check.
 
+Time in the tests is the harness's own (`runtime.CLOCK`), moved on by each block
+and frame, so a busy computer can't fail a check such as the double-click's.
+
 ## What the harness checks beyond running the code
 
 - **Declaration order and argument counts.** REAPER refuses a function that

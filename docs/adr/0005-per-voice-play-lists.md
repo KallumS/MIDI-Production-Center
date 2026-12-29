@@ -3,7 +3,8 @@
 Date: 2026-09-24
 Status: Accepted; partly superseded by [0008](0008-pads-own-regions-transfer.md)
 (voices now build their list from the pad's own region instead of copying a
-per-slice list).
+per-slice list), and by [0012](0012-play-in-order-and-remember-keys.md) (a play list
+holds 8,192 notes, not 4,096).
 
 ## Context
 

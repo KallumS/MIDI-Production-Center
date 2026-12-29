@@ -2,12 +2,12 @@
 import sys, os
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from jsfx import Plugin, static_check
-from runtime import truthy
+from runtime import truthy, CLOCK
 
 SRATE = 48000.0
 
 class Host:
-    def __init__(self, path, srcfile=None):
+    def __init__(self, path, srcfile=None, gmem=None, sliders=None):
         self.p = Plugin(path)
         self.p.compile()
         self.problems = static_check(self.p)
@@ -18,6 +18,9 @@ class Host:
                          mouse_x=-1.0, mouse_y=-1.0, mouse_cap=0.0, mouse_wheel=0.0,
                          gfx_texth=12.0, gfx_ext_retina=1.0))
         if srcfile: ip.file_paths[0] = srcfile
+        # shared memory from another instance, and slider values saved with a project
+        if gmem is not None: ip.gmem = gmem
+        for n, v in (sliders or {}).items(): ip.g['slider%d' % n] = float(v)
         self.beat = 0.0
         self.p.run('init')
         self.p.run('slider')
@@ -38,10 +41,12 @@ class Host:
         ip.midi_out = []
         self.p.run('block')
         self.beat += nsamples * tempo / 60.0 / SRATE
+        CLOCK[0] += nsamples / SRATE
         return list(ip.midi_out)
 
     def gfx(self):
         self.p.run('gfx')
+        CLOCK[0] += 1 / 30.0
 
     def save_state(self):
         ip = self.ip

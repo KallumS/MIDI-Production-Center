@@ -1,7 +1,8 @@
 # 0002. Load phrases by live sampling and loader scripts over gmem
 
 Date: 2026-09-24
-Status: Accepted
+Status: Accepted; partly superseded by [0013](0013-copies-take-their-own-id.md)
+(a copied instance no longer shares its original's ID).
 
 ## Context
 
