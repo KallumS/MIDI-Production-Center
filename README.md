@@ -146,10 +146,13 @@ Good to know:
   pass straight to the instrument), output channel, master level, and buttons
   to reset pads or reload the demo.
 
-- **Options → Theme**: the window in any of Kalibre's eleven colour themes:
+- **Options → Theme**: the window in any of Kalibre's twenty colour themes:
   Midnight Yellow (as it always was), Violet Lime, Crimson Night, Obsidian,
-  Porcelain (the light one), Cobalt Flare, Emerald Glow, Ember Gold,
-  Frostbite, Copper Tide and Plum Gold.
+  Silver Lagoon, Cobalt Flare, Emerald Glow, Ember Gold, Frostbite, Copper
+  Tide, Plum Gold, Pebble Lemon, Graphite Tangerine, Gunmetal Blue, Slate
+  Mint, Ink Azure, Chalk Apricot, Concrete Green, Steel Turquoise and Linen
+  Meadow. Silver Lagoon, Pebble Lemon, Chalk Apricot, Concrete Green and Linen
+  Meadow are the light ones.
 - What a click changes in the window passes from how it was to how it is,
   instead of jumping. **Fades** in the same menu turns them off.
 
@@ -204,7 +207,7 @@ when you play a note.
 ## Status
 
 This is an early version. It is tested outside REAPER with an EEL2
-interpreter (see `tests/`), which checks the notes it produces - 137 checks on
+interpreter (see `tests/`), which checks the notes it produces - 139 checks on
 the plug-in and 22 on the loader scripts. The first try inside REAPER didn't
 produce sound, and the cause isn't known yet; the status lights were added to
 find it. If something doesn't work, the most useful things to report are:
