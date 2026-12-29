@@ -53,6 +53,13 @@
         <source file="mpc_engine.jsfx-inc">https://raw.githubusercontent.com/KallumS/MIDI-Production-Center/240316ab68d9b0b8f39fdba04f5b8bd4c71a7ebe/Effects/MIDI%20Production%20Center/mpc_engine.jsfx-inc</source>
         <source file="mpc_ui.jsfx-inc">https://raw.githubusercontent.com/KallumS/MIDI-Production-Center/240316ab68d9b0b8f39fdba04f5b8bd4c71a7ebe/Effects/MIDI%20Production%20Center/mpc_ui.jsfx-inc</source>
       </version>
+      <version name="1.4" author="kallums" time="2026-12-29T23:00:59Z">
+        <changelog><![CDATA[Notes no longer stick or go missing. Short hits on Gate pads always sound, whatever the audio buffer size. Keys held past the end of sampling, or while a pad's note or play mode changes, are released properly, and Panic stops notes that only pass through. Pads play phrases of up to 8,192 notes in full. A duplicated plug-in keeps its own phrase when you load the other.]]></changelog>
+        <source main="main">https://raw.githubusercontent.com/KallumS/MIDI-Production-Center/6982edb9c826ad4c3c3cfa1672d41004a86ac9eb/Effects/MIDI%20Production%20Center/MIDI_Production_Center.jsfx</source>
+        <source file="mpc_core.jsfx-inc">https://raw.githubusercontent.com/KallumS/MIDI-Production-Center/6982edb9c826ad4c3c3cfa1672d41004a86ac9eb/Effects/MIDI%20Production%20Center/mpc_core.jsfx-inc</source>
+        <source file="mpc_engine.jsfx-inc">https://raw.githubusercontent.com/KallumS/MIDI-Production-Center/6982edb9c826ad4c3c3cfa1672d41004a86ac9eb/Effects/MIDI%20Production%20Center/mpc_engine.jsfx-inc</source>
+        <source file="mpc_ui.jsfx-inc">https://raw.githubusercontent.com/KallumS/MIDI-Production-Center/6982edb9c826ad4c3c3cfa1672d41004a86ac9eb/Effects/MIDI%20Production%20Center/mpc_ui.jsfx-inc</source>
+      </version>
       <metadata>
         <description><![CDATA[{\pard MIDI Production Center\par
 An MPC-style 16-pad sampler for REAPER, except the samples are MIDI. Load a MIDI phrase, chop it into slices, put the slices on pads and play them.\par
