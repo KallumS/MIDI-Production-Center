@@ -104,7 +104,8 @@ Good to know:
 ## The screen
 
 - **Header** - phrase name and details, three status lights (see *No sound?*
-  below), **Sample**, **Load Item**, **Panic** (stops every note).
+  below), **Sample**, **Load Item**, **Panic** (stops every note, including ones
+  passed straight through).
 - **Chop bar** - chop mode and its setting, *Held Notes* (include notes that are
   still sounding from before a chop point, like audio would), *Edit as
   markers* (turns the current chops into markers you can move), and
@@ -157,8 +158,9 @@ Good to know:
   instead of jumping. **Fades** in the same menu turns them off.
 
 Knobs: drag up/down, hold **Command** (Ctrl on Windows) for fine moves, **double-click** to
-reset, or use the mouse wheel. Every setting can be automated in REAPER (they
-are listed under the FX window's **Param** button).
+reset, or use the mouse wheel. The chop, FX and Setup settings can be automated
+in REAPER (they are listed under the FX window's **Param** button). The settings
+on the PAD page can't: they belong to each pad and are saved with the project.
 
 ### Pitch Axis: Absolute or Relative
 
@@ -202,15 +204,18 @@ when you play a note.
 ## Limits
 
 8,192 notes per phrase · 64 slices · 64 pads · 32 pads sounding at once ·
-256 markers. The plug-in only runs while REAPER's audio engine is running.
+256 markers. A pad can play a whole phrase of 8,192 notes. Notes past the
+limit in a loaded item or a recording are left out. The plug-in only runs while
+REAPER's audio engine is running.
 
 ## Status
 
 This is an early version. It is tested outside REAPER with an EEL2
-interpreter (see `tests/`), which checks the notes it produces - 139 checks on
+interpreter (see `tests/`), which checks the notes it produces - 165 checks on
 the plug-in and 22 on the loader scripts. The first try inside REAPER didn't
-produce sound, and the cause isn't known yet; the status lights were added to
-find it. If something doesn't work, the most useful things to report are:
+produce sound. The likely cause was found and corrected on 19 November 2026
+(every pad was being treated as empty), but it hasn't been tried in REAPER
+again since. If something doesn't work, the most useful things to report are:
 
 - any red error text at the top of the plug-in window (REAPER shows the first
   problem there),

@@ -9,7 +9,7 @@ changing code.
 
 ```
 Effects/MIDI Production Center/
-  MIDI_Production_Center.jsfx   header, 48 sliders, section wiring
+  MIDI_Production_Center.jsfx   header, 50 sliders, section wiring
   mpc_core.jsfx-inc             memory map, sorting, params, pads, phrase, chopping, @serialize
   mpc_engine.jsfx-inc           scheduler, note FX, voices + stutter, sampling, gmem import, @block
   mpc_ui.jsfx-inc               @gfx panel
@@ -56,8 +56,8 @@ compile time and the interpreter otherwise wouldn't.
 
 ## Current status
 
-Early version (2026-09-24). Both suites pass (139 plug-in checks, 22 loader
-checks). **First REAPER try: the owner couldn't get it to play anything.** The
+Early version (2026-09-24). 165 plug-in checks (3 of them need Lua) and 22
+loader checks. **First REAPER try: the owner couldn't get it to play anything.** The
 likely cause was found on 2026-11-19: the pad stride and the stutter switch
 were one variable (EEL2 ignores case), so every pad was empty (ADR 0010).
 Not yet tried in REAPER since. AUDIO / IN / OUT status lights and "empty pad" messages were added
@@ -164,12 +164,24 @@ compressor → delay → pitch correction. Pitch is the frequency axis
 velocity the level axis. A note whose velocity drops below 1 is removed.
 
 **Scheduler.** Every note is queued with its note-off (`mpc_out`) into
-`QUEUE` (free-list stack). `mpc_q_run()` sends the block's due events in time
+`QUEUE` (free-list stack). `mpc_q_run(t)` sends what is due before `t` in time
 order. `SOUND[chan*128+pitch]` holds the owning note id: a note-on over a
 sounding pair sends that pair's note-off first, and a note-off only goes out
-if its note still owns the pair - so nothing can hang. Owner = voice index,
-+64 (`TAIL`) for delay repeats, which releasing/choking a pad does not cut.
-Pass-through MIDI goes through the queue too, so all output is time-ordered.
+if its note still owns the pair. Owner = voice index, +64 (`TAIL`) for delay
+repeats, which releasing/choking a pad does not cut, or `OWN_THRU`.
+Pass-through MIDI goes through the queue too, and its notes are entered in
+`SOUND`, so Panic reaches them.
+
+**Order of play** (ADR 0012). `mpc_run_to(t)` plays and sends everything before
+`t`. `@block` calls it before acting on each incoming note, then once for the
+rest of the block, so the result doesn't depend on the buffer size. Anything
+new that reacts to a key must come after that call.
+
+**Held keys** (ADR 0012). `INKEY[chan*128+note]` records what a key was used for
+when it went down (pad, thru, stutter, nothing), and its release goes to the
+same place, whatever has been changed since. A voice keeps its key (`V_NOTE`)
+and play mode (`V_MODE`) for the same reason: never look these up in the pad
+when a key is released.
 
 **Diagnostics.** `@block` counts blocks (`blk_count`), incoming MIDI
 (`diag_in_n`) and outgoing note-ons (`diag_out_n`), and records the last empty
@@ -178,14 +190,16 @@ AUDIO / IN / OUT lights and messages (`u_watch`), so the owner can say where
 the signal stops.
 
 **Transport.** Starting, stopping or jumping (loop/seek, detected against the
-predicted beat) sends all notes off and stops voices; stopping also finishes a
-live capture.
+predicted beat) stops the voices and their notes (`mpc_pads_off`). Held notes
+passed through carry on, except when stopping (`mpc_panic`). Stopping also
+finishes a live capture.
 
 **gmem protocol** (namespace `MIDIProductionCenter`) is documented above
 `mpc_import_check()` and mirrored in `mpc_loader_lib.lua`. The script writes
 the data, then the sequence number last; each instance loads only if slot 1
-matches its hidden **Instance ID** slider (generated once, saved with the
-project) and acknowledges in slots 10/11. The LOAD ITEM button writes a request
+matches its hidden **Instance ID** slider (saved with the project) and
+acknowledges in slots 10/11. Running instances list themselves from slot `REG`;
+of two with the same ID the newer takes another (`mpc_id_check`, ADR 0013). The LOAD ITEM button writes a request
 (slots 20/21) that the background loader answers; errors come back in 22/23;
 slot 30 is the loader's heartbeat. A new instance ignores whatever sequence
 was already in gmem.
@@ -211,7 +225,8 @@ it in the engine.
 Everything above is verified by the harness only. First things to check in
 REAPER: it compiles; the panel draws and scales (including HiDPI);
 `gfx_showmenu` menus; `slider_automate(sliderN, e)`; `file_string` in
-`@serialize` (phrase name); gmem between the scripts and the plug-in; that
+`@serialize` (phrase name); that a duplicated track's copy gets an Instance ID
+of its own; gmem between the scripts and the plug-in; that
 `TrackFX_GetParam` returns the raw Instance ID (JSFX params are not normalised);
 and whether the musical defaults feel right.
 

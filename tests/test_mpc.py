@@ -9,7 +9,7 @@ import os, re, shutil, subprocess, sys, tempfile
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 
-from harness import Host, note_on, note_off, summarize, SRATE
+from harness import Host, note_on, note_off, summarize, SRATE, CLOCK
 
 ROOT = os.path.join(HERE, os.pardir)
 FXDIR = os.path.join(ROOT, 'Effects', 'MIDI Production Center')
@@ -142,6 +142,25 @@ def hit(h, note, vel=127, at=0, hold_blocks=None, blocks=60, tempo=120.0):
     t0 = h._abs + at
     ev = run(h, blocks, script, tempo=tempo)
     return [(e[0] - t0, e[1], e[2], e[3], e[4]) for e in ev]
+
+
+def play(h, total, bs, events):
+    """Runs `total` samples in blocks of `bs`. events: (sample, m1, m2, m3),
+    whatever the block size. Returns summarize()d output from sample 0."""
+    out, base = [], 0
+    while base < total:
+        out += summarize(h.block(bs, [(t - base, a, b, c) for t, a, b, c in events if base <= t < base + bs]), base)
+        base += bs
+    h._abs += base
+    return out
+
+
+def sounding(ev):
+    """The (channel, pitch) pairs still on after these events."""
+    s = {}
+    for _, kind, p, v, c in ev:
+        s[(c, p)] = kind == 'on '
+    return sorted(k for k in s if s[k])
 
 
 # A test phrase: one note per beat, pitches 60..67, 8 beats, channel 0.
@@ -532,6 +551,137 @@ def main():
     ev = run(h, 900, script)
     sl(h, 37, 0)
     check('stress: 40 hits over mixed modes + delay stay balanced', balanced(ev))
+
+    # --------------------------------------------- held keys and short hits
+    section('held keys and short hits')
+    ON, OFF = 0x90, 0x80
+    CHORD = [(0, 1, 60, 100, 0), (1, 1, 62, 100, 0), (2, 1, 64, 100, 0), (3, 1, 65, 100, 0)]
+    def whole(mode, p=0, **kw):
+        h = mk(notes=CHORD, length=4, chop=1, grid=5)
+        pad_set(h, p, 'PF_MODE', mode)
+        return h
+    got = {}
+    for bs in (64, 512, 2048):
+        got[bs] = play(whole(1), 2048, bs, [(10, ON, 36, 100), (210, OFF, 36, 0)])
+    check('a short Gate hit sounds at any buffer size', len(ons(got[64])) == 1 and balanced(got[64])
+          and [e[0] for e in got[64]] == [10, 210], got[64])
+    check('... and is the same at every size', got[64] == got[512] == got[2048], got)
+
+    # a busy performance: retriggers, a choke, a toggle, a stutter key, thru
+    perf = [(100, ON, 36, 100), (900, OFF, 36, 0), (950, ON, 36, 90), (1500, ON, 37, 100), (1600, OFF, 37, 0),
+            (2100, ON, 38, 100), (2300, ON, 20, 70), (2400, ON, 5, 1), (3000, OFF, 20, 0), (3900, OFF, 5, 0),
+            (4000, ON, 38, 100), (4050, OFF, 38, 0), (4060, OFF, 36, 0)]
+    got = {}
+    for bs in (64, 512, 4096):
+        h = mk(notes=[(i * 0.02, 0.015, 60 + i % 12, 100, 0) for i in range(100)], length=2, chop=2, setup=[(4, 2), (43, 6), (38, 1)])
+        for p in range(3):
+            call(h, 'mpc_pad_set_slice', p, -1)
+            pad_set(h, p, 'PF_MODE', (2, 1, 3)[p])
+        pad_set(h, 0, 'PF_CHOKE', 1); pad_set(h, 1, 'PF_CHOKE', 1)
+        got[bs] = play(h, 8192, bs, perf)
+    check('a busy performance is the same at every buffer size', len(got[64]) > 10 and got[64] == got[512] == got[4096],
+          [(a, b) for a, b in zip(got[64], got[4096]) if a != b][:4])
+    check('... and balanced', balanced(got[64]) and balanced(got[4096]))
+
+    h = whole(1)
+    h.ip.g['ui_aud_vel'] = 100.0; h.ip.g['ui_aud_on'] = 1.0; h.ip.g['ui_aud_off'] = 1.0
+    ev = run(h, 3)
+    check('a mouse click shorter than a block sounds, and stops', len(ons(ev)) == 1 and balanced(ev), ev)
+
+    for n, what in ((36, 'pad'), (20, 'other')):
+        h = whole(0); h.ip.g['ui_req_cap'] = 1.0
+        ev = run(h, 3, {1: [note_on(5, n, 100)]})
+        h.ip.g['ui_req_cap'] = 1.0
+        ev += run(h, 2)
+        ev += run(h, 2, {0: [note_off(5, n)]})
+        check('%s key held past the end of sampling is released' % what, ons(ev) and not sounding(ev), ev)
+    h = whole(0); h.ip.g['ui_req_cap'] = 1.0
+    ev = run(h, 3, {1: [note_on(5, 36, 100)]})
+    h.ip.g['play_state'] = 0.0
+    ev += run(h, 2)
+    check('stopping REAPER silences a note passed through', ons(ev) and not sounding(ev), ev)
+
+    h = whole(0)
+    ev = run(h, 2, {0: [note_on(5, 20, 100)]})
+    h.ip.g['ui_req_panic'] = 1.0
+    check('Panic silences a note passed through', sounding(ev) and not sounding(ev + run(h, 1)))
+    h = whole(0)
+    ev = run(h, 2, {0: [note_on(5, 20, 100)]})
+    h.beat = 100.0
+    check('a loop or seek leaves a held key sounding', not run(h, 2))
+    check('... until it is let go', not sounding(ev + run(h, 1, {0: [note_off(5, 20)]})))
+    h = whole(0)
+    ev = run(h, 1, {0: [note_on(5, 20, 100), (300, 0xB0, 123, 0)]})
+    check('All Notes Off silences a note from the same block', ons(ev) and not sounding([e for e in ev if e[2] == 20]), ev)
+    h = whole(0)
+    ev = run(h, 1, {0: [note_on(5, 20, 100)]})
+    pad_set(h, 0, 'PF_NOTE', 20)
+    ev += run(h, 1, {0: [note_off(5, 20)]})
+    check('a held key made a pad\'s note is still released', ons(ev) and not sounding(ev), ev)
+    h = whole(0)
+    ev = run(h, 1, {0: [note_on(5, 20, 100)]})
+    sl(h, 9, 0)
+    ev += run(h, 1, {0: [note_off(5, 20)]})
+    check('... and so is one held while Thru is turned off', not sounding(ev), ev)
+
+    h = whole(2)
+    run(h, 2, {0: [note_on(5, 36, 100)]})
+    pad_set(h, 0, 'PF_NOTE', 100)
+    run(h, 2, {0: [note_off(5, 36)]})
+    check('a Loop pad given another note stops when its key is let go', call(h, 'mpc_pad_active', 0) == 0 and not ons(run(h, 200)))
+    h = whole(2)
+    run(h, 2, {0: [note_on(5, 36, 100)]})
+    pad_set(h, 0, 'PF_MODE', 0)
+    run(h, 2, {0: [note_off(5, 36)]})
+    check('... and one changed to One Shot while held', call(h, 'mpc_pad_active', 0) == 0)
+    h = whole(2)
+    run(h, 2, {0: [note_on(5, 36, 100, 0)], 1: [note_off(5, 36, 3)]})
+    check('another channel\'s key does not release it', call(h, 'mpc_pad_active', 0) == 1)
+    h = whole(0); sl(h, 43, 21); sl(h, 9, 1)
+    run(h, 2, {0: [note_on(5, 20, 100)]})
+    held = g(h, 'st_note_held')
+    sl(h, 43, 0)
+    run(h, 2, {0: [note_off(5, 20)]})
+    check('a stutter key reassigned while held is released', held == 1 and g(h, 'st_note_held') == 0)
+
+    # ------------------------------------------------------- long phrases
+    section('long phrases')
+    h = fresh(); h._abs = BL
+    load(h, [(i * 0.0009, 0.001, 60, 100, 0) for i in range(8192)], 8, chop=2)
+    call(h, 'mpc_pad_set_slice', 0, -1)
+    h.block(16, [note_on(0, 36, 100)])
+    vo = g(h, 'VOICE')
+    check('a pad plays all 8,192 notes of a phrase', mem(h, vo + g(h, 'V_N')) == 8192, mem(h, vo + g(h, 'V_N')))
+    check('the plug-in fits REAPER\'s default memory', g(h, 'MEM_END') < 8000000, g(h, 'MEM_END'))
+
+    # --------------------------------------------- copies of one instance
+    section('copies of one instance')
+    a = fresh()
+    kept = g(a, 'slider48')
+    b = Host(JSFX, gmem=a.ip.gmem, sliders={48: kept})      # as a duplicated track
+    load(a, LINE, 8)                                        # before the copy has run at all
+    b.block(BL)
+    check('a copy does not take a phrase meant for the original', g(a, 'src_n') == 8 and g(b, 'src_n') > 40, (g(a, 'src_n'), g(b, 'src_n')))
+    check('the copy gets an ID of its own', g(a, 'slider48') == kept != g(b, 'slider48')
+          and 100000 <= g(b, 'slider48') <= 1000000)
+    ida, idb = g(a, 'slider48'), g(b, 'slider48')
+    for i in range(40): a.block(BL); b.block(BL)
+    check('... and both keep them', (ida, idb) == (g(a, 'slider48'), g(b, 'slider48')))
+    load(b, [(0, 1, 60, 100, 0)], 4)
+    a.block(BL)
+    check('each can then be loaded separately', g(b, 'src_n') == 1 and g(a, 'src_n') == 8)
+    # undo can bring the shared ID back
+    b.ip.g['slider48'] = ida
+    for i in range(40): a.block(BL); b.block(BL)
+    check('a shared ID brought back by undo is put right', g(a, 'slider48') == kept != g(b, 'slider48'))
+    # the original stops running (bypassed, say) while a copy starts and is loaded
+    a = fresh()
+    kept = g(a, 'slider48')
+    CLOCK[0] += 60
+    b = Host(JSFX, gmem=a.ip.gmem, sliders={48: kept})
+    b.block(BL); load(b, LINE, 8)
+    a.block(BL)
+    check('an instance that starts running again takes no phrase it was not sent', g(b, 'src_n') == 8 and g(a, 'src_n') > 40)
 
     # ------------------------------------------------------------ sampling
     section('live sampling')

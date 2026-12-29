@@ -1,7 +1,8 @@
 # 0006. One output scheduler that owns every note
 
 Date: 2026-09-24
-Status: Accepted
+Status: Accepted; partly superseded by [0012](0012-play-in-order-and-remember-keys.md)
+(pass-through notes are tracked too, and playback runs up to each incoming note).
 
 ## Context
 

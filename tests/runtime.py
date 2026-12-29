@@ -3,6 +3,11 @@ host stub (sliders, MIDI, gmem, @serialize, file I/O, gfx no-ops).
 
 Adapted from the Midular project's test harness."""
 import math, os, re, time
+
+# The plug-in's clock. The harness moves it on by what each block or frame
+# would last, so nothing here depends on how busy the computer is. It is shared
+# by every instance, as REAPER's is.
+CLOCK = [time.time()]
 from eel2 import tokenize, Parser
 
 TRUE_EPS = 0.00001
@@ -374,7 +379,7 @@ BUILTIN = {
     'file_avail': _file_avail, 'file_mem': _file_mem,
     'file_rewind': lambda ip, a: 0.0, 'file_text': lambda ip, a: 1.0, 'file_string': _file_string,
     'gfx_showmenu': lambda ip, a: float(ip.menu_answer),
-    'time_precise': lambda ip, a: time.time(), 'time': lambda ip, a: time.time(),
+    'time_precise': lambda ip, a: CLOCK[0], 'time': lambda ip, a: CLOCK[0],
 }
 
 def _setchar(ip, a):
