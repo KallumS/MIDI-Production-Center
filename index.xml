@@ -60,6 +60,13 @@
         <source file="mpc_engine.jsfx-inc">https://raw.githubusercontent.com/KallumS/MIDI-Production-Center/6982edb9c826ad4c3c3cfa1672d41004a86ac9eb/Effects/MIDI%20Production%20Center/mpc_engine.jsfx-inc</source>
         <source file="mpc_ui.jsfx-inc">https://raw.githubusercontent.com/KallumS/MIDI-Production-Center/6982edb9c826ad4c3c3cfa1672d41004a86ac9eb/Effects/MIDI%20Production%20Center/mpc_ui.jsfx-inc</source>
       </version>
+      <version name="1.5" author="kallums" time="2026-12-30T13:09:15Z">
+        <changelog><![CDATA[Export: what you just played on the pads becomes a MIDI item on a new track, as you heard it. There's nothing to switch on first. Click Export at the top of the window with the background loader running. Needs version 1.1 of the loader scripts.]]></changelog>
+        <source main="main">https://raw.githubusercontent.com/KallumS/MIDI-Production-Center/6a9efb3478c22dec6dfb6cbacef9fef798817e73/Effects/MIDI%20Production%20Center/MIDI_Production_Center.jsfx</source>
+        <source file="mpc_core.jsfx-inc">https://raw.githubusercontent.com/KallumS/MIDI-Production-Center/6a9efb3478c22dec6dfb6cbacef9fef798817e73/Effects/MIDI%20Production%20Center/mpc_core.jsfx-inc</source>
+        <source file="mpc_engine.jsfx-inc">https://raw.githubusercontent.com/KallumS/MIDI-Production-Center/6a9efb3478c22dec6dfb6cbacef9fef798817e73/Effects/MIDI%20Production%20Center/mpc_engine.jsfx-inc</source>
+        <source file="mpc_ui.jsfx-inc">https://raw.githubusercontent.com/KallumS/MIDI-Production-Center/6a9efb3478c22dec6dfb6cbacef9fef798817e73/Effects/MIDI%20Production%20Center/mpc_ui.jsfx-inc</source>
+      </version>
       <metadata>
         <description><![CDATA[{\pard MIDI Production Center\par
 An MPC-style 16-pad sampler for REAPER, except the samples are MIDI. Load a MIDI phrase, chop it into slices, put the slices on pads and play them.\par
@@ -76,10 +83,17 @@ Filter, EQ, compressor, delay, stutter and pitch correction all work on the note
         <source main="main" file="MPC - Loader (background).lua">https://raw.githubusercontent.com/KallumS/MIDI-Production-Center/29dfb37c08b2e20504914a026482a3b152302126/Scripts/MIDI%20Production%20Center/MPC%20-%20Loader%20%28background%29.lua</source>
         <source file="mpc_loader_lib.lua">https://raw.githubusercontent.com/KallumS/MIDI-Production-Center/29dfb37c08b2e20504914a026482a3b152302126/Scripts/MIDI%20Production%20Center/mpc_loader_lib.lua</source>
       </version>
+      <version name="1.1" author="kallums" time="2026-12-30T13:09:15Z">
+        <changelog><![CDATA[The background loader now makes the plug-in's Export button work, and a new action exports what you just played without it. Needs version 1.5 of the plug-in. If the background loader is running, stop it and start it again after updating.]]></changelog>
+        <source main="main" file="MPC - Load selected MIDI item.lua">https://raw.githubusercontent.com/KallumS/MIDI-Production-Center/6a9efb3478c22dec6dfb6cbacef9fef798817e73/Scripts/MIDI%20Production%20Center/MPC%20-%20Load%20selected%20MIDI%20item.lua</source>
+        <source main="main" file="MPC - Loader (background).lua">https://raw.githubusercontent.com/KallumS/MIDI-Production-Center/6a9efb3478c22dec6dfb6cbacef9fef798817e73/Scripts/MIDI%20Production%20Center/MPC%20-%20Loader%20%28background%29.lua</source>
+        <source main="main" file="MPC - Export performance to MIDI item.lua">https://raw.githubusercontent.com/KallumS/MIDI-Production-Center/6a9efb3478c22dec6dfb6cbacef9fef798817e73/Scripts/MIDI%20Production%20Center/MPC%20-%20Export%20performance%20to%20MIDI%20item.lua</source>
+        <source file="mpc_loader_lib.lua">https://raw.githubusercontent.com/KallumS/MIDI-Production-Center/6a9efb3478c22dec6dfb6cbacef9fef798817e73/Scripts/MIDI%20Production%20Center/mpc_loader_lib.lua</source>
+      </version>
       <metadata>
         <description><![CDATA[{\pard MIDI Production Center - loader scripts\par
 Loader scripts for the MIDI Production Center JSFX.\par
-MPC - Load selected MIDI item loads the selected MIDI item once. MPC - Loader (background) runs in the background so the plug-in's LOAD ITEM button works.\par
+MPC - Load selected MIDI item loads the selected MIDI item once. MPC - Export performance to MIDI item puts what you just played in a new MIDI item. MPC - Loader (background) runs in the background so the plug-in's Load Item and Export buttons work.\par
 }]]></description>
         <link rel="website">https://github.com/KallumS/MIDI-Production-Center</link>
       </metadata>
