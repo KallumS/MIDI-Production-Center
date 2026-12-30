@@ -58,6 +58,82 @@ function mpc_q_after(i, k) local(a, b)
   a[1] > b[1] || (a[1] === b[1] && mpc_q_rank(a[2]) > mpc_q_rank(b[2]));
 );
 
+// ---------------------------------------------------------------------------
+// The latest performance: every note the pads send, as it is sent, so it can
+// be exported afterwards (ADR 0014). SOUND's third field is a sounding note's
+// number in the current pass, counted from 1; 0 for notes passed through.
+//
+// A new performance begins when REAPER starts, stops or jumps forward, or
+// after a pause while stopped. A loop coming round begins a new pass and keeps
+// the one before. Either waits for a note: silence never replaces notes.
+// ---------------------------------------------------------------------------
+function mpc_tk_beat(t) ( tk_b0 + (t - tk_t0) * tk_rate; );
+
+function mpc_tk_info(side) ( TAKEI + side * TF_ST; );
+
+function mpc_tk_reset()
+(
+  memset(TAKEI, 0, 2 * TF_ST);
+  tk_cur = 0; tk_brk = 2; tk_open = 0; tk_last = mpc_now;
+);
+
+// kind: 1 = the loop came round, 2 = a new performance.
+function mpc_tk_break(kind)
+(
+  tk_brk = max(tk_brk, kind);
+  tk_ps = tk_b0; tk_psec = play_position;
+);
+
+// Once a block: ties the sample clock to beats.
+function mpc_tk_clock(playing) local(b)
+(
+  b = playing ? beat_position : mpc_tk_beat(mpc_now);
+  tk_b0 = b; tk_t0 = mpc_now; tk_rate = tempo / 60 / srate;
+  tk_play = playing;
+);
+
+function mpc_tk_on(s, t, ch, p, vel) local(i, a, b)
+(
+  b = mpc_tk_beat(t);
+  !tk_play && !tk_open && t - tk_last > TAKE_GAP * srate ? tk_brk = 2;
+  tk_brk ? (
+    tk_brk == 1 ? tk_cur = 1 - tk_cur : memset(mpc_tk_info(1 - tk_cur), 0, TF_ST);
+    i = mpc_tk_info(tk_cur);
+    i[TF_N] = 0; i[TF_E] = b;
+    i[TF_S] = tk_play ? tk_ps : b;
+    i[TF_SEC] = tk_play ? tk_psec : -1;
+    tk_brk = 0; tk_open = 0;
+  );
+  i = mpc_tk_info(tk_cur);
+  a = TAKE + (tk_cur * MAX_NOTES + i[TF_N] % MAX_NOTES) * N_ST;
+  a[0] = b; a[1] = -1; a[2] = p; a[3] = vel; a[4] = ch;
+  i[TF_N] += 1;
+  s[2] = i[TF_N];
+  tk_open += 1; tk_last = t;
+);
+
+function mpc_tk_off(s, t) local(i, a)
+(
+  s[2] > 0 ? (
+    i = mpc_tk_info(tk_cur);
+    // (its place may have been taken since, if thousands of notes followed)
+    i[TF_N] - s[2] < MAX_NOTES ? (
+      a = TAKE + (tk_cur * MAX_NOTES + (s[2] - 1) % MAX_NOTES) * N_ST;
+      a[1] = max(mpc_tk_beat(t) - a[0], MINLEN);
+    );
+    s[2] = 0;
+    tk_open -= 1; tk_last = t;
+  );
+);
+
+// Which pass to export: the current one, or the one before it when the loop
+// has come round but got less than half way.
+function mpc_tk_pick() local(c, p)
+(
+  c = mpc_tk_info(tk_cur); p = mpc_tk_info(1 - tk_cur);
+  p[TF_N] > 0 && c[TF_E] - c[TF_S] < (p[TF_E] - c[TF_S]) / 2 ? 1 - tk_cur : tk_cur;
+);
+
 // Passes one message through. Notes are entered in SOUND like the plug-in's
 // own, so that they can be silenced and never cut a pad's note by accident.
 function mpc_raw_send(off, m1, m2, m3) local(s, st)
@@ -66,7 +142,7 @@ function mpc_raw_send(off, m1, m2, m3) local(s, st)
   st == $x90 || st == $x80 ? (
     s = SOUND + ((m1 & $x0F) * 128 + m2) * 3;
     st == $x90 && m3 > 0 ? (
-      s[0] ? midisend(off, $x80 | (m1 & $x0F), m2, 0);
+      s[0] ? ( midisend(off, $x80 | (m1 & $x0F), m2, 0); mpc_tk_off(s, mpc_now + off); );
       midisend(off, m1, m2, m3);
       note_id += 1;
       s[0] = note_id; s[1] = OWN_THRU;
@@ -107,15 +183,17 @@ function mpc_q_run(endt) local(i, n, cnt, e, j, k, m, off, s)
     off = mpc_clamp(floor(e[1] - mpc_now), 0, max(samplesblock - 1, 0));
     e[2] == QT_ON ? (
       s = SOUND + (e[3] * 128 + e[4]) * 3;
-      s[0] ? midisend(off, $x80 | e[3], e[4], 0);
+      s[0] ? ( midisend(off, $x80 | e[3], e[4], 0); mpc_tk_off(s, mpc_now + off); );
       midisend(off, $x90 | e[3], e[4], e[5]);
       s[0] = e[6]; s[1] = e[7];
+      mpc_tk_on(s, mpc_now + off, e[3], e[4], e[5]);
       diag_out_n += 1;
     ) : e[2] == QT_OFF ? (
       s = SOUND + (e[3] * 128 + e[4]) * 3;
       s[0] === e[6] ? (
         midisend(off, $x80 | e[3], e[4], 0);
         s[0] = 0;
+        mpc_tk_off(s, mpc_now + off);
       );
     ) : (
       mpc_raw_send(off, e[3], e[4], e[5]);
@@ -564,7 +642,7 @@ function mpc_silence(all, off) local(k, s)
   k = 0;
   loop(2048,
     s = SOUND + k * 3;
-    s[0] && (all || s[1] != OWN_THRU) ? ( midisend(off, $x80 | floor(k / 128), k & 127, 0); s[0] = 0; );
+    s[0] && (all || s[1] != OWN_THRU) ? ( midisend(off, $x80 | floor(k / 128), k & 127, 0); s[0] = 0; mpc_tk_off(s, mpc_now + off); );
     k += 1;
   );
 );
@@ -579,6 +657,7 @@ function mpc_engine_reset()
   memset(SOUND, 0, 2048 * 3);
   memset(INKEY, 0, 2048);
   memset(PADHIT, 0, MAX_PADS);
+  mpc_tk_reset();
   cap_armed = 0; cap_rec = 0;
   st_engaged = 0; st_note_held = 0;
   was_playing = 0;
@@ -647,6 +726,15 @@ function mpc_cap_finish() local(i, a, first, last, org, bar)
 //   [30] loader heartbeat
 //   [100 + 5i ...] notes: start, length, pitch, velocity, channel
 //   [60000 + i] markers (beats)   [61000 + i] name characters
+//   Export, the other way (the script asks, the plug-in answers):
+//   [50] export request: instance ID   [51] export request sequence
+//   [52] answer: sequence (written last)   [53] notes, 0 = nothing played
+//   [54] earlier notes left out   [55] project time of beat 0 in seconds,
+//   -1 if REAPER was stopped   [EXPO + 5i ...] notes: start (beats), length,
+//   pitch, velocity, channel
+//   The Export button asks the background loader to do that:
+//   [24] instance ID   [25] sequence   [26] reply: sequence   [27] 0 = done, or
+//   what went wrong   [28] notes   [29] left out   [31] loader version (2 can)
 //   [40] tokens handed out        [REG ...] the instances running now
 // ---------------------------------------------------------------------------
 
@@ -692,7 +780,7 @@ function mpc_id_check() local(i, e, old, spot)
     reg_i >= 0 ? gmem[REG + reg_i * REG_ST] = inst_tok;
   );
   // looking through them all is only needed now and then, or before a load
-  (blk_count & 15) == 0 || gmem[0] !== imp_seq ? (
+  (blk_count & 15) == 0 || gmem[0] !== imp_seq || gmem[51] !== exp_seq ? (
     old = 0; i = 0;
     loop(REG_N,
       e = REG + i * REG_ST;
@@ -740,6 +828,32 @@ function mpc_import_check() local(n, m, i, g, c)
   );
 );
 
+// Hands the latest performance to the script that asked for it.
+function mpc_export_check() local(side, i, a, k, n, first, g)
+(
+  gmem[51] !== exp_seq ? (
+    exp_seq = gmem[51];
+    gmem[50] === slider48 && slider48 > 0 && gmem[52] !== exp_seq ? (
+      side = mpc_tk_pick();
+      i = mpc_tk_info(side);
+      first = max(i[TF_N] - MAX_NOTES, 0);
+      n = i[TF_N] - first;
+      k = 0;
+      loop(n,
+        a = TAKE + (side * MAX_NOTES + (first + k) % MAX_NOTES) * N_ST;
+        g = EXPO + k * 5;
+        gmem[g] = a[0] - i[TF_S];
+        // one still sounding ends here
+        gmem[g + 1] = a[1] < 0 ? max(mpc_tk_beat(mpc_now) - a[0], MINLEN) : a[1];
+        gmem[g + 2] = a[2]; gmem[g + 3] = a[3]; gmem[g + 4] = a[4];
+        k += 1;
+      );
+      gmem[53] = n; gmem[54] = first; gmem[55] = i[TF_SEC];
+      gmem[52] = exp_seq;
+    );
+  );
+);
+
 // ---------------------------------------------------------------------------
 // Boot and the per-block driver
 // ---------------------------------------------------------------------------
@@ -757,6 +871,7 @@ function mpc_boot()
   );
   slider48 < 1 ? mpc_id_new();
   imp_seq = gmem[0];             // ignore whatever an earlier session left there
+  exp_seq = gmem[51];
   chop_force = 1;
   mpc_read_params();
 );
@@ -807,7 +922,7 @@ function mpc_key_down(key, t, m1, m2, m3) local(use)
   ui_learn > 0 ? ( PAD[(ui_learn - 1) * PAD_STRIDE + PF_NOTE] = m2; ui_learn = 0; );
 );
 
-function mpc_block() local(playing, ofs, m1, m2, m3, st, ch, t, beat, on, aud)
+function mpc_block() local(brk, playing, ofs, m1, m2, m3, st, ch, t, beat, on, aud)
 (
   mpc_read_params();
   st_size = STUTV[mpc_clamp(p_st_size | 0, 0, 7)];
@@ -816,16 +931,20 @@ function mpc_block() local(playing, ofs, m1, m2, m3, st, ch, t, beat, on, aud)
   playing = play_state == 1 || play_state == 5;
   // (a held key passed through keeps sounding, except when stopping)
   run_t = mpc_now;
-  playing != was_playing || (playing && abs(beat_position - exp_beat) > 0.05) ? (
+  brk = playing != was_playing ? 2 : playing && abs(beat_position - exp_beat) > 0.05 ? ( beat_position < exp_beat ? 1 : 2; ) : 0;
+  brk ? (
     cap_rec ? mpc_cap_finish();
     playing ? mpc_pads_off() : mpc_panic();
   );
+  mpc_tk_clock(playing);         // (after the notes above have ended in the old time)
+  brk ? mpc_tk_break(brk);
   playing && cap_armed && !cap_rec ? mpc_cap_start();
   was_playing = playing;
   exp_beat = beat_position + samplesblock / srate * tempo / 60;
 
   mpc_id_check();
   mpc_import_check();
+  mpc_export_check();
   mpc_chop_if_needed();
   ui_req_xfer ? (
     // "transfer to pads" from the panel: done here, after the latest chop
@@ -866,5 +985,6 @@ function mpc_block() local(playing, ofs, m1, m2, m3, st, ch, t, beat, on, aud)
 
   mpc_run_to(mpc_now + samplesblock);
   mpc_now += samplesblock;
+  !tk_brk ? ( aud = mpc_tk_info(tk_cur); aud[TF_E] = mpc_tk_beat(mpc_now); );
   blk_count += 1;
 );

@@ -35,14 +35,15 @@ once this has been merged into the main branch.
    You should end up with:
    ```
    <resource path>/Effects/MIDI Production Center/MIDI_Production_Center.jsfx  (+ 3 .jsfx-inc files)
-   <resource path>/Scripts/MIDI Production Center/                            (3 .lua files)
+   <resource path>/Scripts/MIDI Production Center/                            (4 .lua files)
    ```
-4. Add the two actions: **Actions → Show action list → New action… → Load
+4. Add the three actions: **Actions → Show action list → New action… → Load
    ReaScript…**, go to `Scripts/MIDI Production Center/` and pick
    - `MPC - Load selected MIDI item.lua`
    - `MPC - Loader (background).lua`
+   - `MPC - Export performance to MIDI item.lua`
 
-   (Leave `mpc_loader_lib.lua` alone - the other two use it.)
+   (Leave `mpc_loader_lib.lua` alone - the others use it.)
 5. On a track, add **JS: MIDI Production Center** *before* an instrument
    (ReaSynth, a drum sampler, a piano, anything that plays MIDI).
 
@@ -101,10 +102,39 @@ Good to know:
   its notes will also trigger pads while the project plays.
 - The phrase is saved inside your project - you don't need to keep the item.
 
+## Getting a performance out
+
+Play your pads, then click **Export**. What you just played becomes a normal
+MIDI item you can edit. There's nothing to switch on first: the plug-in always
+remembers the latest performance.
+
+The button needs *MPC - Loader (background)* running, like Load Item. Without
+it, run the action *MPC - Export performance to MIDI item*: it exports from the
+plug-in whose window is in front, otherwise the one on the selected track,
+otherwise the only one.
+
+- **You get the notes as you heard them**, after the chops, swing and effects.
+  Notes that only pass through the plug-in, knob movements and pitch bend
+  aren't included.
+- **It goes on a new track** below the plug-in's (below the whole folder, if
+  that track is one), so the notes don't play the pads again. Put an instrument
+  on it to hear it.
+- **If REAPER was playing**, the item goes where you played it, in whole bars.
+  If it was stopped, it starts at the edit cursor.
+- **Undo** takes away the item and its track in one step.
+
+*What you just played* is everything since you pressed play or jumped forward. With REAPER
+stopped, it's everything since you last paused for five seconds. Starting or
+stopping REAPER loses nothing until you play another note, so export before
+trying out a pad.
+
+**Over a loop** you get the last pass. If you stopped before half way round, you
+get the full pass before it instead. Passes where nothing played don't count.
+
 ## The screen
 
 - **Header** - phrase name and details, three status lights (see *No sound?*
-  below), **Sample**, **Load Item**, **Panic** (stops every note, including ones
+  below), **Sample**, **Load Item**, **Export**, **Panic** (stops every note, including ones
   passed straight through).
 - **Chop bar** - chop mode and its setting, *Held Notes* (include notes that are
   still sounding from before a chop point, like audio would), *Edit as
@@ -205,14 +235,15 @@ when you play a note.
 
 8,192 notes per phrase · 64 slices · 64 pads · 32 pads sounding at once ·
 256 markers. A pad can play a whole phrase of 8,192 notes. Notes past the
-limit in a loaded item or a recording are left out. The plug-in only runs while
+limit in a loaded item or a recording are left out. An export has the last 8,192
+notes played. The plug-in only runs while
 REAPER's audio engine is running.
 
 ## Status
 
 This is an early version. It is tested outside REAPER with an EEL2
-interpreter (see `tests/`), which checks the notes it produces - 165 checks on
-the plug-in and 22 on the loader scripts. The first try inside REAPER didn't
+interpreter (see `tests/`), which checks the notes it produces - 205 checks on
+the plug-in and 62 on the scripts. The first try inside REAPER didn't
 produce sound. The likely cause was found and corrected on 19 November 2026
 (every pad was being treated as empty), but it hasn't been tried in REAPER
 again since. If something doesn't work, the most useful things to report are:
