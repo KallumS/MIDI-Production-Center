@@ -37,6 +37,7 @@ class Host:
         ip.g['samplesblock'] = float(nsamples)
         ip.g['tempo'] = float(tempo)
         ip.g['beat_position'] = self.beat
+        ip.g['play_position'] = self.beat * 60.0 / tempo
         ip.midi_in = list(midi or [])
         ip.midi_out = []
         self.p.run('block')

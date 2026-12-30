@@ -14,9 +14,10 @@ Effects/MIDI Production Center/
   mpc_engine.jsfx-inc           scheduler, note FX, voices + stutter, sampling, gmem import, @block
   mpc_ui.jsfx-inc               @gfx panel
 Scripts/MIDI Production Center/
-  mpc_loader_lib.lua            reads MIDI items, writes them to gmem
+  mpc_loader_lib.lua            reads MIDI items, writes them to gmem; exports the other way
   MPC - Load selected MIDI item.lua
-  MPC - Loader (background).lua  makes the in-plug-in LOAD ITEM button work
+  MPC - Loader (background).lua  makes the in-plug-in Load Item and Export buttons work
+  MPC - Export performance to MIDI item.lua
 tests/                          EEL2 interpreter + suites (see tests/README.md)
 docs/adr/                       architecture decision records (index in README.md)
 docs/sessions/                  one log per working day, YYYY-MM-DD.md
@@ -34,6 +35,8 @@ available without REAPER:
 python3 tests/test_mpc.py
 lua5.4  tests/test_loader.lua
 ```
+
+`python3 tests/test_mpc.py export` runs only the export checks.
 
 If you use an EEL2 feature the interpreter doesn't know, teach it
 (`tests/runtime.py`) - that is expected. The harness also statically checks
@@ -56,8 +59,8 @@ compile time and the interpreter otherwise wouldn't.
 
 ## Current status
 
-Early version (2026-09-24). 165 plug-in checks (3 of them need Lua) and 22
-loader checks. **First REAPER try: the owner couldn't get it to play anything.** The
+Early version (2026-09-24). 205 plug-in checks (4 of them need Lua) and 62
+script checks. **First REAPER try: the owner couldn't get it to play anything.** The
 likely cause was found on 2026-11-19: the pad stride and the stutter switch
 were one variable (EEL2 ignores case), so every pad was empty (ADR 0010).
 Not yet tried in REAPER since. AUDIO / IN / OUT status lights and "empty pad" messages were added
@@ -183,6 +186,14 @@ same place, whatever has been changed since. A voice keeps its key (`V_NOTE`)
 and play mode (`V_MODE`) for the same reason: never look these up in the pad
 when a key is released.
 
+**The latest performance** (ADR 0014). Every note the pads send is written to
+`TAKE` where it is sent, and closed where its note-off is sent, so anything new
+that starts or ends a note must call `mpc_tk_on` / `mpc_tk_off` beside its
+`midisend`. `SOUND`'s third field is the note's number in the pass. There are
+two passes, so a loop that has just come round doesn't lose the one before
+(`mpc_tk_pick`). `mpc_tk_clock` ties samples to beats once a block; notes ended
+by a transport change must end before it runs. Nothing of this is saved.
+
 **Diagnostics.** `@block` counts blocks (`blk_count`), incoming MIDI
 (`diag_in_n`) and outgoing note-ons (`diag_out_n`), and records the last empty
 pad played (`diag_empty`, `diag_empty_n`). The panel turns these into the
@@ -201,7 +212,9 @@ matches its hidden **Instance ID** slider (saved with the project) and
 acknowledges in slots 10/11. Running instances list themselves from slot `REG`;
 of two with the same ID the newer takes another (`mpc_id_check`, ADR 0013). The LOAD ITEM button writes a request
 (slots 20/21) that the background loader answers; errors come back in 22/23;
-slot 30 is the loader's heartbeat. A new instance ignores whatever sequence
+slot 30 is the loader's heartbeat, slot 31 what it can do. Export runs the other
+way: a script asks in 50/51 and the plug-in answers in 52-55 and from `EXPO`.
+The Export button only asks the loader (24/25, reply in 26-29). A new instance ignores whatever sequence
 was already in gmem.
 
 ## Adding a parameter
@@ -226,7 +239,9 @@ Everything above is verified by the harness only. First things to check in
 REAPER: it compiles; the panel draws and scales (including HiDPI);
 `gfx_showmenu` menus; `slider_automate(sliderN, e)`; `file_string` in
 `@serialize` (phrase name); that a duplicated track's copy gets an Instance ID
-of its own; gmem between the scripts and the plug-in; that
+of its own; gmem between the scripts and the plug-in; that an exported item lands where it
+was played (above all with tempo changes, other time signatures and a loop,
+since it rests on `beat_position` being in quarter notes); that
 `TrackFX_GetParam` returns the raw Instance ID (JSFX params are not normalised);
 and whether the musical defaults feel right.
 

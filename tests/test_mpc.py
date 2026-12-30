@@ -167,7 +167,217 @@ def sounding(ev):
 LINE = [(i, 0.5, 60 + i, 100, 0) for i in range(8)]
 
 
+def ask_export(h, seq=[500]):
+    """Asks for the latest performance as the script does. Returns the notes
+    (start, length, pitch, velocity, channel), how many were left out, and the
+    project time they count from."""
+    gm = h.ip.gmem
+    seq[0] += 1
+    gm[50] = g(h, 'slider48'); gm[51] = seq[0]
+    h.block(BL); h._abs += BL
+    if gm.get(52) != seq[0]:
+        return None
+    e = int(g(h, 'EXPO'))
+    return [tuple(gm[e + i * 5 + k] for k in range(5)) for i in range(int(gm[53]))], gm[54], gm[55]
+
+
+def heard(ev, zero=0.0):
+    """The notes in summarize()d output, in the form ask_export() gives them."""
+    on, out = {}, []
+    for pos, kind, p, v, c in ev:
+        if kind == 'on ':
+            on[(c, p)] = len(out)
+            out.append([(pos - zero) / BEAT, None, p, v, c])
+        elif (c, p) in on:
+            n = out[on.pop((c, p))]
+            n[1] = pos / BEAT - zero / BEAT - n[0]
+    return [tuple(n) for n in out]
+
+
+def same(a, b):
+    return len(a) == len(b) and all(
+        x[2:] == y[2:] and abs(x[0] - y[0]) < 0.0006 and abs(x[1] - y[1]) < 0.0011 for x, y in zip(a, b))
+
+
+def export_checks():
+    section('export: remembering the performance')
+    # one pad per beat of LINE, REAPER playing from its first block
+    def pads(play=1.0, **kw):
+        h = mk(notes=LINE, length=8, **kw)
+        h.ip.g['play_state'] = 0.0
+        run(h, 2)                               # stopped, so what follows is new
+        h.ip.g['play_state'] = play
+        h.beat = 8.0 if play else 0.0
+        h._abs = 0
+        return h
+    key = lambda k, b, on=True: note_on(b, 36 + k, 100) if on else note_off(b, 36 + k)
+
+    h = pads()
+    r = ask_export(h)
+    check('nothing played: nothing to export', r and r[0] == [], r)
+    h = pads()
+    ev = run(h, 150, {10: [key(0, 7)], 60: [key(1, 300)], 80: [key(5, 0)]})
+    got = ask_export(h)
+    check('the notes as they were heard', len(got[0]) == 3 and same(got[0], heard(ev)), (got[0], heard(ev)))
+    check('... and the project time they count from', abs(got[2] - 4.0) < 0.000001 and got[1] == 0, got[1:])
+    check('asking again gives the same', ask_export(h)[0] == got[0])
+
+    h = pads(setup=[(31, 1), (34, 3), (35, 12)])
+    ev = run(h, 260, {4: [key(0, 100)], 30: [key(3, 9)]})
+    got = ask_export(h)
+    check('the effects are in it (delay repeats)', len(got[0]) == 8 and same(got[0], heard(ev)), len(got[0]))
+    h = pads(setup=[(9, 1)])
+    run(h, 60, {2: [note_on(0, 20, 90)], 5: [key(2, 0)], 30: [note_off(0, 20)]})
+    got = ask_export(h)[0]
+    check('notes only passed through are not', [n[2] for n in got] == [62], got)
+    h = pads()
+    pad_set(h, 0, 'PF_MODE', 0); call(h, 'mpc_pad_set_slice', 0, -1)
+    run(h, 10, {2: [key(0, 0)]})
+    got = ask_export(h)[0]
+    check('a note still sounding ends where the export was asked for',
+          len(got) == 1 and abs(got[0][1] - 8 * BL / BEAT) < 0.001, got)
+    # the same pair again before its end, and Panic
+    h = pads()
+    pad_set(h, 0, 'PF_POLY', 1); pad_set(h, 0, 'PF_MODE', 0)
+    ev = run(h, 8, {0: [key(0, 0)], 4: [key(0, 0)]})
+    h.ip.g['ui_req_panic'] = 1.0
+    ev += run(h, 40)
+    got = ask_export(h)[0]
+    check('retriggered notes and Panic end notes where they were heard to',
+          len(got) == 2 and same(got, heard(ev)), (got, heard(ev)))
+    h = pads()
+    ev = []
+    for i in range(20):                        # tempo changes under way
+        ev += run(h, 5, {0: [key(i % 8, 11)]}, tempo=120.0 if i < 10 else 60.0)
+    got = ask_export(h)[0]
+    d = got[15][0] - got[14][0]
+    check('a tempo change keeps the notes in beats', len(got) == 20 and abs(d - 5 * BL / SRATE) < 0.0001, d)
+
+    section('export: what counts as the latest')
+    h = pads()
+    run(h, 50, {2: [key(0, 0)]})
+    h.ip.g['play_state'] = 0.0; run(h, 5)
+    check('it is still there after stopping', [n[2] for n in ask_export(h)[0]] == [60])
+    h.ip.g['play_state'] = 1.0; h.beat = 0.0; run(h, 5)
+    check('... and after starting again, until something is played', [n[2] for n in ask_export(h)[0]] == [60])
+    run(h, 20, {5: [key(4, 0)]})
+    got = ask_export(h)
+    check('starting again and playing begins a new one', [n[2] for n in got[0]] == [64] and got[2] == 0, got)
+
+    # a loop from beat 8 to beat 12: 187.5 blocks of 512; use whole blocks
+    LOOP = 188
+    def loops(*passes):
+        h = pads()
+        for blocks, notes in passes:
+            h.beat = 8.0
+            run(h, blocks, {b: [key(k, 0)] for b, k in notes})
+        return h
+    pitches = lambda h: [n[2] for n in ask_export(h)[0]]
+    full = lambda a, b: (LOOP, [(5, a), (120, b)])
+    h = loops(full(0, 1), full(2, 3), full(4, 5))
+    got = ask_export(h)
+    check('over a loop: the last pass only', [n[2] for n in got[0]] == [64, 65] and abs(got[2] - 4.0) < 0.000001, got)
+    check('... placed from the start of the loop', abs(got[0][0][0] - 5 * BL / BEAT) < 0.0001, got[0][0])
+    check('stopped before half way round: the full pass before it', pitches(loops(full(0, 1), full(2, 3), (40, [(5, 4)]))) == [62, 63])
+    check('stopped after half way: the pass it was in', pitches(loops(full(0, 1), full(2, 3), (130, [(5, 4)]))) == [64])
+    check('passes with nothing played leave it alone', pitches(loops(full(0, 1), full(2, 3), (LOOP, []), (LOOP, []))) == [62, 63])
+    h = loops(full(0, 1), full(2, 3), (40, [(5, 4)]))
+    h.ip.g['play_state'] = 0.0; run(h, 5)
+    check('... and it is the same once stopped', pitches(h) == [62, 63])
+    h = loops(full(0, 1)); h.beat = 40.0
+    run(h, 20, {3: [key(6, 0)]})
+    check('jumping forward begins a new one', pitches(h) == [66])
+
+    h = pads(play=0.0)
+    run(h, 60, {3: [key(0, 0)], 40: [key(1, 0)]})
+    got = ask_export(h)
+    check('REAPER stopped: counted from the first note', [n[2] for n in got[0]] == [60, 61]
+          and got[0][0][0] == 0 and abs(got[0][1][0] - 37 * BL / BEAT) < 0.0001 and got[2] == -1, got)
+    run(h, 200); run(h, 60, {0: [key(2, 0)]})
+    check('a short pause carries on', pitches(h) == [60, 61, 62])
+    run(h, 520); run(h, 60, {0: [key(3, 0)]})
+    check('a long one starts afresh', pitches(h) == [63])
+
+    section('export: limits and copies')
+    h = pads()
+    cap = int(g(h, 'MAX_NOTES'))
+    s = int(g(h, 'SOUND')) + 60 * 3
+    call(h, 'mpc_tk_on', s, g(h, 'mpc_now'), 0, 60, 100)             # held all the while
+    s2 = int(g(h, 'SOUND')) + 61 * 3
+    for i in range(cap + 10):
+        call(h, 'mpc_tk_on', s2, g(h, 'mpc_now') + i, 0, 61, 1 + i % 127)
+        call(h, 'mpc_tk_off', s2, g(h, 'mpc_now') + i + 1)
+    call(h, 'mpc_tk_off', s, g(h, 'mpc_now') + 9)
+    got, left, _ = ask_export(h)
+    check('past 8,192 notes the latest are kept, and it says how many were not',
+          len(got) == cap and left == 11 and got[0][3] == 1 + 10 % 127 and got[-1][3] == 1 + (cap + 9) % 127, (len(got), left))
+    check('... in order, and a note whose place was taken harms none',
+          all(a[0] <= b[0] for a, b in zip(got, got[1:])) and all(n[2] == 61 for n in got))
+    h = pads()
+    run(h, 30, {2: [key(0, 0)]})
+    h.ip.gmem[50] = 12345; h.ip.gmem[51] = 9000; h.block(BL)
+    check('a request for another instance is left alone', h.ip.gmem.get(52) != 9000)
+    b = Host(JSFX, gmem=h.ip.gmem, sliders={48: g(h, 'slider48')}); b._abs = 0
+    h.ip.gmem[50] = g(h, 'slider48'); h.ip.gmem[51] = 9001
+    b.block(BL)
+    check('a copy does not answer for the original', h.ip.gmem.get(52) != 9001)
+    h.block(BL)
+    check('... which does', h.ip.gmem.get(52) == 9001 and h.ip.gmem.get(53) == 1)
+    check('the memory map still ends below REAPER\'s limit', g(h, 'MEM_END') < 8000000, g(h, 'MEM_END'))
+
+    section('export: the button')
+    h = pads(); ip = h.ip; gm = ip.gmem
+    msg = lambda: ip.sget(ip.nstr('#u_msg'))
+    def press(alive=True):
+        if alive: gm[30] = gm.get(30, 0) + 1
+        ip.g['mouse_x'], ip.g['mouse_y'], ip.g['mouse_cap'] = 840.0, 20.0, 1.0
+        h.gfx(); ip.g['mouse_cap'] = 0.0; h.gfx()
+    gm[30] = 1; h.gfx(); CLOCK[0] += 10; h.gfx()
+    press(alive=False)
+    check('without the loader it says so', 'Start the MPC Loader' in msg() and gm.get(25, 0) == 0, msg())
+    press()
+    check('with an old loader it says to update', 'Update' in msg() and gm.get(25, 0) == 0, msg())
+    gm[31] = 2; press()
+    check('it asks the loader', gm.get(25) == 1 and gm.get(24) == g(h, 'slider48') and 'Exporting' in msg(), msg())
+    for code, n, left, want in ((0, 12, 0, 'Exported 12 notes'), (0, 8192, 3, 'last 8192 notes'), (1, 0, 0, 'find this'),
+                                (2, 0, 0, 'Play some pads'), (3, 0, 0, 'make the MIDI item'), (4, 0, 0, 'Audio is off')):
+        press(); gm[27], gm[28], gm[29] = code, n, left; gm[26] = gm[25]; h.gfx()
+        check('reply %d%s: %s' % (code, ' (some left out)' if left else '', msg()), want in msg() and len(msg()) <= 44)
+    for x, var in ((680, 'ui_req_cap'), (897, 'ui_req_panic')):
+        ip.g[var] = 0.0
+        ip.g['mouse_x'], ip.g['mouse_cap'] = float(x), 1.0; h.gfx(); ip.g['mouse_cap'] = 0.0; h.gfx()
+        check('the button at %d still does its own job' % x, g(h, var) == 1)
+
+    section('export: all the way round')
+    lua = shutil.which('lua5.4') or shutil.which('lua')
+    if not lua:
+        print('  (lua not installed - skipping: play, export, load back in)')
+        return
+    h = pads(setup=[(31, 1), (33, 60), (7, 62)])
+    ev = run(h, 300, {3: [key(0, 17)], 40: [key(3, 0), key(5, 200)], 90: [key(7, 5)]})
+    want = heard(ev)
+    got = ask_export(h)
+    dump = '\n'.join('%d=%.17g' % kv for kv in sorted(h.ip.gmem.items()))
+    out = subprocess.run([lua, os.path.join(HERE, 'test_loader.lua'), '--export'], input=dump,
+                         capture_output=True, text=True).stdout
+    h2 = fresh(); h2._abs = BL
+    h2.ip.g['slider48'] = 424242.0
+    for line in out.split():
+        k, v = line.split('=')
+        h2.ip.gmem[int(k)] = float(v)
+    run(h2, 2)
+    s0 = int(g(h2, 'SRC'))
+    back = [tuple(mem(h2, s0 + i * 5 + k) for k in range(5)) for i in range(int(g(h2, 'src_n')))]
+    check('played, exported to an item, and loaded back: the same notes',
+          len(back) == len(want) > 8 and same(sorted(back), sorted(want)), (len(back), len(want), back[:3], want[:3]))
+
+
 def main():
+    if sys.argv[1:] == ['export']:              # only these, while working on them
+        export_checks()
+        print('\n%d passed, %d failed' % (_state['pass'], _state['fail']))
+        return 1 if _state['fail'] else 0
+
     # ------------------------------------------------------------ structure
     section('structure')
     h = fresh()
@@ -822,6 +1032,8 @@ def main():
     check('dragging a knob up raises it', g(h, 'slider14') > before, (before, g(h, 'slider14')))
     click(416 + 20, 298 + 48 * 3 + 20); release(416 + 20, 298 + 48 * 3 + 20)
     check('FX list LED switches the effect on', g(h, 'slider31') == 1 and g(h, 'ui_fx') == 3)
+
+    export_checks()
 
     print('\n%d passed, %d failed' % (_state['pass'], _state['fail']))
     return 1 if _state['fail'] else 0

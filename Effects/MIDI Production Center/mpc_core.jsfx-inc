@@ -57,6 +57,13 @@ function mpc_consts()
   // the instances running now, in shared memory: token, instance ID, time seen
   REG = 62000; REG_N = 256; REG_ST = 3; REG_OLD = 5;
   MAX_CAND = 8192;
+  // the latest performance, for export: two passes, each a ring of the last
+  // MAX_NOTES notes (start and length in beats, pitch, velocity, channel)
+  TF_ST = 8;                            // about each pass:
+  TF_N = 0; TF_S = 1; TF_E = 2;         // notes ever, first beat, beat reached
+  TF_SEC = 3;                           // project time of TF_S, -1 if stopped
+  TAKE_GAP = 5;                         // stopped: a pause this long (s) starts afresh
+  EXPO = 70000;                         // gmem: notes handed to the script
 
   SRC     = 1024;
   MARK    = SRC + MAX_NOTES * N_ST;
@@ -70,7 +77,7 @@ function mpc_consts()
   QUEUE   = VLIST + MAX_V * VL_MAX * L_ST;
   QFREE   = QUEUE + MAX_Q * Q_ST;                // free-slot stack
   DUE     = QFREE + MAX_Q;                       // this block's due events
-  SOUND   = DUE + MAX_Q;                         // 2048 keys x (id, voice, flag)
+  SOUND   = DUE + MAX_Q;                         // 2048 keys x (id, owner, number in TAKE)
   CAPT    = SOUND + 2048 * 3;                    // live capture buffer
   CAPP    = CAPT + MAX_NOTES * N_ST;             // capture: pending note per key
   CAND    = CAPP + 2048;                         // onset candidates (pos, strength)
@@ -78,7 +85,9 @@ function mpc_consts()
   TBL     = PADHIT + MAX_PADS;                   // lookup tables, below
   CTL     = TBL + 512;                           // panel controls
   INKEY   = CTL + 256 * 24;                      // held keys (channel x 128 + note): KEY_*
-  MEM_END = INKEY + 2048;
+  TAKE    = INKEY + 2048;                        // the latest performance, two passes
+  TAKEI   = TAKE + 2 * MAX_NOTES * N_ST;         // about each of them: TF_*
+  MEM_END = TAKEI + 2 * TF_ST;
 
   // value tables for enum sliders
   GRIDV = TBL;        // chop grid (beats; bars resolved at use)

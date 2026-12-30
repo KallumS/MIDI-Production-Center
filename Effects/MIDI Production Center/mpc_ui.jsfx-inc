@@ -717,9 +717,10 @@ function u_draw_header() local(blink)
   u_led(596, "Out", time_precise() - u_out_t < 0.15, 1.0, 0.75, 0.25);
   gfx_setfont(2);
   blink = cap_rec && (time_precise() * 2 - floor(time_precise() * 2) < 0.5);
-  u_btn(630, 8, 104, 24, cap_rec ? "Recording" : cap_armed ? "Sample (Armed)" : "Sample", cap_armed && !blink);
-  u_btn(740, 8, 112, 24, "Load Item", 0);
-  u_btn(858, 8, 64, 24, "Panic", 0);
+  u_btn(630, 8, 102, 24, cap_rec ? "Recording" : cap_armed ? "Sample (Armed)" : "Sample", cap_armed && !blink);
+  u_btn(736, 8, 74, 24, "Load Item", 0);
+  u_btn(814, 8, 54, 24, "Export", 0);
+  u_btn(872, 8, 50, 24, "Panic", 0);
   u_col(0.55, 0.56, 0.60); gfx_setfont(4);
   u_text(926, 8, 66, 24, u_loader_alive() ? "Loader on" : "Loader off", 1 | 4);
 );
@@ -1017,9 +1018,10 @@ function u_draw_setuppage()
   u_text(424, 554, 556, 16, "Pads answer MIDI notes: bank A starts at 36 (C2), B at 52 (E3), C at 68 (G#4), D at 84 (C6).", 0);
   u_text(424, 570, 556, 16, "Transfer to Pads fills this bank with the chops, or drag one slice onto a pad.", 0);
   u_text(424, 586, 556, 16, "Click a slice to hear it. Command-drag a knob for fine steps; double-click to reset it.", 0);
+  u_text(424, 602, 556, 16, "Export: puts what you just played in a new MIDI item (the MPC Loader script must be running).", 0);
   sprintf(#u_hdr, "Instance ID %d (used by the loader script)", slider48);
   gfx_setfont(4); u_col(0.45, 0.46, 0.50);
-  u_text(424, 620, 556, 16, #u_hdr, 0);
+  u_text(424, 624, 556, 16, #u_hdr, 0);
 );
 
 // ---------------------------------------------------------------------------
@@ -1156,9 +1158,9 @@ function u_press() local(c, i, now, p, si, b, dbl)
     ) : c[C_KIND] == K_BUTTON ? (
       u_action(c[C_IDX]);
     );
-  ) : u_in(630, 8, 104, 24) ? (
+  ) : u_in(630, 8, 102, 24) ? (
     ui_req_cap = 1;
-  ) : u_in(740, 8, 112, 24) ? (
+  ) : u_in(736, 8, 74, 24) ? (
     u_loader_alive() ? (
       gmem[20] = slider48; u_req_seq = gmem[21] + 1; gmem[21] = u_req_seq;
       u_wait_ack = 1; u_ack_prev = gmem[10];
@@ -1166,7 +1168,15 @@ function u_press() local(c, i, now, p, si, b, dbl)
     ) : (
       u_msg("Start the MPC Loader script (see Setup)");
     );
-  ) : u_in(858, 8, 64, 24) ? (
+  ) : u_in(814, 8, 54, 24) ? (
+    !u_loader_alive() ? u_msg("Start the MPC Loader script (see Setup)") :
+    gmem[31] < 2 ? u_msg("Update the loader scripts to use Export") :
+    (
+      gmem[24] = slider48; u_exp_seq = gmem[25] + 1; gmem[25] = u_exp_seq;
+      u_wait_exp = 1;
+      u_msg("Exporting what you just played…");
+    );
+  ) : u_in(872, 8, 50, 24) ? (
     ui_req_panic = 1;
   ) : u_in(56, 46, 288, 24) ? (
     slider1 = mpc_clamp(floor((u_mx - 56) / 72), 0, 3); mpc_touch(1, 1); u_changed();
@@ -1313,6 +1323,18 @@ function mpc_ui_frame() local(sc, lb, rb, i, c)
     gmem[22] == 1 ? u_msg("Select a MIDI item, then click Load Item") :
     gmem[22] == 2 ? u_msg("The selected item has no notes") :
     u_msg("The loader couldn’t find this plug-in");
+  );
+
+  u_wait_exp && gmem[26] == u_exp_seq ? (
+    u_wait_exp = 0;
+    gmem[27] == 1 ? u_msg("The loader couldn’t find this plug-in") :
+    gmem[27] == 2 ? u_msg("Play some pads first, then click Export") :
+    gmem[27] == 3 ? u_msg("REAPER couldn’t make the MIDI item") :
+    gmem[27] == 4 ? u_msg("Audio is off — see “No sound?” in the README") :
+    (
+      sprintf(#u_hdr, gmem[29] > 0 ? "Exported the last %d notes" : "Exported %d notes to a new track", gmem[28]);
+      u_msg(#u_hdr);
+    );
   );
 
   // input

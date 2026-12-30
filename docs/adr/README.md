@@ -20,6 +20,7 @@ status.
 | [0011](0011-the-window-in-eleven-themes.md) | The window in eleven themes, and what changes fades | Accepted |
 | [0012](0012-play-in-order-and-remember-keys.md) | Play in order, and remember what each key was used for | Accepted |
 | [0013](0013-copies-take-their-own-id.md) | A copied instance takes an ID of its own | Accepted |
+| [0014](0014-export-the-latest-performance.md) | Always remember the latest performance, and export it through the scripts | Accepted |
 
 ## Template
 
